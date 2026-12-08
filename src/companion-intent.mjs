@@ -1,0 +1,91 @@
+const sameSample=(a,b)=>a.screenX===b.screenX&&a.screenY===b.screenY&&a.buttons===b.buttons;
+
+export function pointerSamples(event){
+ const path=event.getCoalescedEvents?.()||[];
+ if(!path.length)return [event];
+ // Some drivers include the delivered endpoint, others supply only its predecessors.
+ const samples=path.filter(p=>(p.pointerId===undefined||p.pointerId===event.pointerId)&&
+  Number.isFinite(p.screenX)&&Number.isFinite(p.screenY));
+ if(samples.length&&sameSample(samples.at(-1),event))samples.pop();
+ samples.push(event);
+ return samples;
+}
+
+export function createHoverIntent(){
+ let anchor,previous,recent=[],travel=0;
+ let start,axis,tip,sign=1,turns=0,strokeSince=0,lastSample=0;
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ function resetStroke(p){
+  start=p;axis=null;tip=turns=0;sign=1;strokeSince=lastSample=p?.t??0;
+ }
+ function reanchor(p){anchor=previous=p;recent=[p];travel=0;}
+ function begin(x,y,t){const p={x,y,t};reanchor(p);resetStroke(p);}
+ function movesAnchor(p){
+  if(!anchor){reanchor(p);return true;}
+  travel+=distance(previous,p);previous=p;
+  recent.push(p);
+  while(recent.length>2&&(recent[1].t<p.t-160||recent.length>96))recent.shift();
+  const radial=distance(p,anchor);
+  if(radial<3.5)return false;
+  // A jittering hand travels back and forth. Deliberate transit keeps its sign over
+  // several samples; a slow one can still accumulate enough net displacement.
+  const net=distance(p,recent[0]),dt=p.t-recent[0].t;
+  const directed=radial>=travel*.82 && recent.length>=3;
+  if(radial<=6.5 && !(directed&&((dt>=45&&net/dt>.018)||p.t-anchor.t>320)))return false;
+  reanchor(p);return true;
+ }
+ function stroke(p,active){
+  if(!start||p.t-lastSample>420||(!active&&p.t-strokeSince>1100)){resetStroke(p);return null;}
+  lastSample=p.t;
+  const dx=p.x-start.x,dy=p.y-start.y;
+  if(!axis){
+   const length=Math.hypot(dx,dy);
+   if(length<8)return null;
+   axis=[dx/length,dy/length];tip=length;return null;
+  }
+  const projection=dx*axis[0]+dy*axis[1];
+  if((projection-tip)*sign>0)tip=projection;
+  else if((tip-projection)*sign>=8){
+   sign=-sign;tip=projection;turns++;
+  }
+  return active||turns>=2?[axis[0]*sign,axis[1]*sign]:null;
+ }
+ function observe(event,now,active=false){
+  let moved=false,vector=null;
+  for(const sample of pointerSamples(event)){
+   const age=Number.isFinite(event.timeStamp-sample.timeStamp)?Math.max(0,event.timeStamp-sample.timeStamp):0;
+   const p={x:sample.screenX,y:sample.screenY,t:Math.max(0,now-age)};
+   if(previous&&p.x===previous.x&&p.y===previous.y)continue;
+   if(movesAnchor(p))moved=true;
+   const next=stroke(p,active||Boolean(vector));
+   if(next)vector=next;
+  }
+  return {moved,vector};
+ }
+ return {begin,observe,resetStroke:()=>resetStroke(previous)};
+}
+
+// Bound each presentation batch to an endpoint and the largest excursion
+// outside the straight trip on each axis. An out-and-back survives a zero net delta.
+export function carrySamples(x,y){
+ let start=[x,y],end=[x,y],low=[x,y],high=[x,y],lastSign=[0,0];
+ return {
+  add(px,py){
+   for(let i=0;i<2;i++){
+    const value=i?py:px;
+    if(value!==end[i])lastSign[i]=Math.sign(value-end[i]);
+    end[i]=value;low[i]=Math.min(low[i],value);high[i]=Math.max(high[i],value);
+   }
+  },
+  take(){
+   const turn=end.map((v,i)=>{
+    const positive=Math.min(start[i],v)-low[i],negative=high[i]-Math.max(start[i],v);
+    if(Math.max(positive,negative)<1)return 0;
+    if(positive>=1&&negative>=1)return lastSign[i]>0?v-low[i]:v-high[i];
+    return positive>negative?v-low[i]:v-high[i];
+   });
+   const frame={x:end[0],y:end[1],turn};
+   start=[...end];low=[...end];high=[...end];return frame;
+  }
+ };
+}

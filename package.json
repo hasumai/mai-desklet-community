@@ -1,0 +1,76 @@
+{
+  "name": "mai-desklet-community",
+  "version": "0.3.0-beta.194",
+  "description": "MAI Desklet for Windows — tasks, focus sessions and a desktop companion",
+  "main": "electron/main.cjs",
+  "private": true,
+  "author": "MAI Desklet contributors",
+  "license": "MIT",
+  "scripts": {
+    "build:usage": "node scripts/build-usage-sampler.cjs",
+    "prestart": "npm run build:usage",
+    "predist:win": "npm run build:usage",
+    "start": "electron .",
+    "preview": "node scripts/preview.cjs",
+    "check": "node scripts/check.cjs",
+    "dist:win": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0",
+    "jsdom": "30.1.3"
+  },
+  "build": {
+    "appId": "local.island.desktop.beta",
+    "productName": "MAI Desklet",
+    "asar": true,
+    "extraResources": [
+      {
+        "from": "docs/史莱姆动作手册.html",
+        "to": "docs/史莱姆动作手册.html"
+      }
+    ],
+    "afterPack": "./scripts/verify-guide-after-pack.cjs",
+    "asarUnpack": [
+      "electron/usage/bin/**",
+      "electron/compact/bin/**",
+      "electron/music/bin/**"
+    ],
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "portable": {
+      "artifactName": "MAI-Desklet-${version}-Portable-x64.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "MAI-Desklet-${version}-Setup-x64.exe"
+    }
+  },
+  "engines": {
+    "node": "^24.15.0 || >=26.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hasumai/mai-desklet-community.git"
+  }
+}

@@ -1,0 +1,18 @@
+.finance-mask{display:inline-grid;place-items:center;color:inherit;border:0;background:transparent;padding:2px;cursor:pointer;border-radius:50%;opacity:.72}
+.finance-mask:hover,.finance-mask[aria-pressed="true"]{opacity:1;color:var(--accent)}
+.finance-mask svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7}
+.ledger-month-tools{display:flex;align-items:center;gap:4px;min-width:0}
+.ledger-month-tools .ledger-month-label{min-width:0}
+#ledger-calculation:empty{display:none}
+#ledger-calculation{align-self:center}
+#ledger-extra .finance-relations{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+#ledger-extra .finance-relations small{color:var(--muted)}
+#ledger-extra .ledger-extra-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+#ledger-project{width:100%;min-width:0}
+#monthly-income-link{color:inherit;padding:0}
+#schedule-feedback{display:block}
+#reconcile-form,#day-preview{overflow:auto}
+.finance-private .ledger-entry-copy small,.finance-private .savings-entry small{visibility:hidden}
+
+#ledger-form .ledger-amount-field{position:relative}
+#ledger-calculation{position:absolute;top:100%;left:0;line-height:1;margin:0;white-space:nowrap}

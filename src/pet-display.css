@@ -1,0 +1,50 @@
+.pet-display-settings,.pet-mode-preview{display:grid;gap:12px}
+.pet-display-settings{max-width:600px;margin-inline:auto;padding:4px 2px 14px}
+.pet-mode-preview{grid-template-columns:minmax(100px,.9fr) minmax(140px,1fr);align-items:center}
+.pet-mini{box-sizing:border-box;overflow:hidden;min-height:67px;border:1px solid color-mix(in srgb,var(--muted) 55%,transparent);border-radius:9px;background:color-mix(in srgb,var(--muted) 15%,transparent);padding:0 6px}
+.pet-mini-track{position:relative;height:65px;margin:0 4px}
+.pet-mini-clock{position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:10px;padding:1px 8px 3px;font-variant-numeric:tabular-nums;line-height:1.4;border-radius:0 0 8px 8px;font-weight:650;background:var(--palette-000);color:var(--palette-f5f5f7)}
+.pet-mini-slime{position:absolute;width:23px;height:23px;display:none;pointer-events:none}
+.pet-mini[data-away=true] .pet-mini-slime{display:block}
+.pet-mini[data-away=false] .pet-mini-clock::before{content:'';display:inline-block;width:2px;height:5px;margin-right:7px;border-radius:2px;background:currentColor;box-shadow:4px 0 currentColor;vertical-align:1px}
+.pet-mini[data-edge=top] .pet-mini-slime{transform:translate(-50%,0)}
+.pet-mini[data-edge=right] .pet-mini-slime{transform:translate(calc(-100% + 10px),-50%) rotate(90deg)}
+.pet-mini[data-edge=bottom] .pet-mini-slime{transform:translate(-50%,-100%) rotate(180deg)}
+.pet-mini[data-edge=left] .pet-mini-slime{transform:translate(-10px,-50%) rotate(270deg)}
+.pet-mode-choices,.pet-actions,.pet-edge-picker,.pet-checks,.pet-invite{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#island.pet-brief-view #expanded > :not(#pet-office-brief){display:none!important}
+#pet-office-brief:not([hidden]){position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:24px 26px;text-align:center}
+#pet-brief-close{position:absolute;right:16px;top:8px;width:42px;height:42px}
+#pet-brief-label,#pet-brief-note{color:var(--muted);font-size:20px;line-height:1.35}
+#pet-brief-value{font-size:48px;line-height:1.15;font-variant-numeric:tabular-nums}
+.pet-office-targets{border:0;margin:0;padding:0}.pet-office-targets legend{font-size:12px;color:var(--muted);margin-bottom:6px}
+.pet-office-targets .pet-mode-choices{flex-wrap:wrap}
+.pet-mode-choices .ow-button,.pet-edge-picker .ow-button{min-height:30px}
+.pet-mode-choices [aria-pressed=true],.pet-edge-picker [aria-pressed=true]{background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent)}
+.pet-edges{margin:0;padding:0;border:0;min-width:0}
+.pet-edges legend{color:var(--muted);font-size:12px;margin-bottom:6px}
+.pet-checks{gap:8px 16px}.pet-pref-toggle{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px}
+.pet-pref-toggle input{width:16px;height:16px;accent-color:var(--accent)}
+.pet-actions [hidden],#pet-display-link[hidden]{display:none!important}
+.pet-display-settings .ow-settings-status:empty{display:none}
+.ow-onboarding .pet-mode-preview{margin-block:10px}
+.pet-invite{justify-content:flex-end;margin-top:6px}
+@media(max-width:440px){.pet-mode-preview{grid-template-columns:1fr}.pet-mini-track{height:53px}.pet-mini{min-height:55px}}
+
+.pet-last-position{position:absolute;width:10px;height:10px;border:1.5px dashed currentColor;border-radius:50%;color:var(--muted);opacity:.8;transform:translate(-50%,-50%)}
+.pet-last-position[data-edge=top]{transform:translate(-50%,0)}.pet-last-position[data-edge=bottom]{transform:translate(-50%,-100%)}
+.pet-last-position[hidden]{display:none}
+
+.pet-growth-section{width:100%;border-top:1px solid var(--border);padding-top:10px}
+.pet-growth-detail{margin-top:8px}
+.pet-growth-detail summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4px 0}
+.pet-growth-detail h4,.pet-growth-detail p{margin:7px 0}
+.pet-growth-meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:9px 0}
+.pet-growth-meter{display:grid;grid-template-columns:1fr auto;gap:3px 6px}
+.pet-growth-meter output{font-variant-numeric:tabular-nums}
+.pet-growth-meter progress{grid-column:1/-1;width:100%;height:6px;appearance:none;border:0;border-radius:10px;overflow:hidden;background:var(--border)}
+.pet-growth-meter progress::-webkit-progress-bar{background:var(--border)}
+.pet-growth-meter progress::-webkit-progress-value{background:var(--accent)}
+.pet-growth-week{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);margin-bottom:8px}
+.pet-growth-section [hidden]{display:none!important}
+.pet-growth-section .ow-settings-status:empty{display:none}

@@ -1,0 +1,5 @@
+.duet-mark{position:absolute;pointer-events:none;inset:0 0 auto auto;line-height:1;font-size:13px;font-weight:700;color:currentColor;opacity:.88}
+#pet .duet-mark{inset:6% 8% auto auto;font-size:10px;color:var(--palette-f5f5f7)}
+#expand .duet-mark{inset:50% 4% auto auto;translate:0 -50%;font-size:13px}
+#joint-pet-eyes,#joint-island-eyes{transform-box:fill-box;transform-origin:center}
+
