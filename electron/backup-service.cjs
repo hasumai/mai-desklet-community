@@ -9,6 +9,12 @@ const hash=value=>createHash('sha256').update(value).digest('hex');
 const validId=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id);
 const safeName=value=>String(value||'附件').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,120)||'附件';
 function atomic(file,data){const temp=file+'.'+randomUUID()+'.tmp';try{fs.writeFileSync(temp,data);fs.renameSync(temp,file);}finally{if(fs.existsSync(temp))fs.unlinkSync(temp);}}
+function remapTaskAttachments(task, mapping){
+ const ids=(task.attachments||[]).filter(id=>mapping.has(id));
+ if(task.readingRegions)task.readingRegions=Object.fromEntries(ids.filter(id=>task.readingRegions[id]).map(id=>[mapping.get(id),task.readingRegions[id]]));
+ task.attachments=ids.map(id=>mapping.get(id));
+ if(task.sourceAttachmentId)task.sourceAttachmentId=mapping.get(task.sourceAttachmentId);
+}
 class BackupService{
  constructor(owner){this.owner=owner;this.candidate=null;this.plan=null;this.checkpoint=path.join(owner.directory,'before-restore.json');}
  async envelope(current,selection){
@@ -77,7 +83,7 @@ class BackupService{
   if(this.plan?.applied||this.plan?.pending)throw Error('正在完成恢复');const c=this.candidate;if(!c||p?.token!==c.token)throw Error('请重新选择备份');
   const m=await model(),scopes=m.backupScopes(p.scopes);if(Object.keys(scopes).some(k=>scopes[k]&&!c.scopes[k]))throw Error('文件不包含所选资料');
   const source=JSON.parse(JSON.stringify(c.state));if(!scopes.attachments)for(const t of source.todos||[])t.attachments=[];
-  const original=m.planRestore(p.current,source,scopes,{mode:p.mode,conflict:p.conflict}),mapping=new Map(c.attachments.map(a=>[a.id,randomUUID()]));for(const t of source.todos||[]){t.attachments=(t.attachments||[]).map(id=>mapping.get(id));if(t.sourceAttachmentId)t.sourceAttachmentId=mapping.get(t.sourceAttachmentId);}
+  const original=m.planRestore(p.current,source,scopes,{mode:p.mode,conflict:p.conflict}),mapping=new Map(c.attachments.map(a=>[a.id,randomUUID()]));for(const t of source.todos||[])remapTaskAttachments(t,mapping);
   const result=m.planRestore(p.current,source,scopes,{mode:p.mode,conflict:p.conflict}),needed=new Set(result.state.todos.flatMap(t=>t.attachments||[]));
   const additions=c.attachments.filter(a=>needed.has(mapping.get(a.id))).map(a=>({...a,id:mapping.get(a.id)}));
   this.plan={id:randomUUID(),current:JSON.parse(JSON.stringify(p.current)),state:result.state,additions,applied:false};
@@ -105,4 +111,4 @@ class BackupService{
   this.discardExport(this.exportPreview?.token);this.closed=true;this.plan=null;this.candidate=null;
  }
 }
-module.exports={BackupService};
+module.exports={BackupService,remapTaskAttachments};

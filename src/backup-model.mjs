@@ -23,7 +23,7 @@ export function freezeSnapshot(raw,now=Date.now()){
 }
 export function selectBackupState(raw,selection,now=Date.now()){
  const scopes=backupScopes(selection),s=freezeSnapshot(raw,now),out={version:2};
- if(scopes.tasks){out.todos=s.todos;out.dailyTemplates=s.dailyTemplates||[];out.ignoredRecurringSuggestions=s.ignoredRecurringSuggestions||[];out.projects=s.projects||[];out.taskPlan=s.taskPlan||{placements:[],queue:[]};if(!scopes.attachments)for(const t of out.todos){t.attachments=[];delete t.sourceAttachmentId;}}
+ if(scopes.tasks){out.todos=s.todos;out.dailyTemplates=s.dailyTemplates||[];out.ignoredRecurringSuggestions=s.ignoredRecurringSuggestions||[];out.projects=s.projects||[];out.taskPlan=s.taskPlan||{placements:[],queue:[]};if(!scopes.attachments)for(const t of out.todos){t.attachments=[];delete t.sourceAttachmentId;delete t.readingRegions;delete t.sourceQuote;delete t.sourceRegion;delete t.sourceImageId;}}
  if(scopes.settings){for(const k of ['settings','profile','setup','usage'])if(s[k]!==undefined)out[k]=s[k];out.office={pins:s.office?.pins||[],...(s.office?.navigationVersion===2?{navigationVersion:2}:{})};out.finance={schedules:s.finance?.schedules||{},...(s.finance?.weeklySchedule?{weeklySchedule:s.finance.weeklySchedule}:{})};}
  if(scopes.settings&&s.interactionPrefs)out.interactionPrefs=interactionPreferences(s.interactionPrefs);
  if(scopes.finance)out.finance={...out.finance,monthlyCents:s.finance?.monthlyCents??0,...(s.finance?.salaryHistory?{salaryHistory:{...s.finance.salaryHistory}}:{}),entries:s.finance?.entries||[]};

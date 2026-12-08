@@ -10,5 +10,11 @@ export function parseImageResult(text,mode){
   return {original:value.original.slice(0,12000),translated:value.translated.slice(0,12000)};
  }
  if(!Array.isArray(value))throw Error('模型未返回待办列表，请重试');
- return value.slice(0,10).filter(d=>typeof d?.title==='string'&&d.title.trim()).map(d=>({...sourceRegion(d.sourceRegion),...(d.inferred===true?{inferred:true}:{}),...(typeof d.quote==='string'?{quote:d.quote.slice(0,500)}:{}),text:d.title.trim().slice(0,140),dueDate:isValidDateKey(d.dueDate)?d.dueDate:'',notes:typeof d.notes==='string'?d.notes.slice(0,2000):'',selected:true}));
+ return value.slice(0,10).filter(d=>typeof d?.title==='string'&&d.title.trim()).map(d=>{
+  const dueDate=isValidDateKey(d.dueDate)?d.dueDate:'';
+  const dueTime=typeof d.dueTime==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(d.dueTime)?d.dueTime:'';
+  return {...sourceRegion(d.sourceRegion),text:d.title.trim().slice(0,140),dueDate,dueTime,
+   inferredDate:!!dueDate&&(d.inferredDate===true||d.inferred===true),inferredTime:!!dueTime&&d.inferredTime===true,
+   quote:typeof d.quote==='string'?d.quote.slice(0,500):'',notes:typeof d.notes==='string'?d.notes.slice(0,2000):'',selected:true};
+ });
 }

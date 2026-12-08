@@ -1,4 +1,5 @@
 import { uiText } from './locale.mjs';
+import { appendDraftSchedule } from './draft-schedule.mjs';
 import { IMAGE_LANGUAGES, parseImageResult } from './vision-model.mjs';
 
 export function createVision({document,core,api,onChange,onOpen,onConfigure,onAdded}){
@@ -11,15 +12,15 @@ export function createVision({document,core,api,onChange,onOpen,onConfigure,onAd
  let preferredLanguage='zh-CN';
  try{const stored=document.defaultView.localStorage.getItem(languageKey);if(validLanguage(stored))preferredLanguage=stored;}catch{}
  let jobs=[],selected='',priorityId='',config={},running=null,disposed=false,revision=0;
- const changed=()=>{if(disposed)return;const carry=jobs.some(j=>j.cropRegion&&!j.halted&&!j.added.length&&j.status!=='error'&&(j.mode==='tasks'||!j.translation));document.defaultView.islandDesktop?.shelf?.setParcelHint?.('vision',carry?'截图选区待确认':'');onChange?.();};
+ const changed=()=>{if(disposed)return;const carry=jobs.some(j=>!j.closing&&j.cropRegion&&!j.halted&&!j.added.length&&j.status!=='error'&&(j.mode==='tasks'||!j.translation));document.defaultView.islandDesktop?.shelf?.setParcelHint?.('vision',carry?'截图选区待确认':'');onChange?.();};
  async function refresh(event={}){
   if(!api?.imageList)return;const rev=++revision;
   const [items,c]=await Promise.all([api.imageList(),api.config()]);if(disposed||rev!==revision)return;config=c;
   const previous=new Map(jobs.map(j=>[j.id,j]));jobs=items.map(info=>{
    if(previous.has(info.id))return previous.get(info.id);
    const language=info.result?.mode==='translate'&&validLanguage(info.result.language)?info.result.language:preferredLanguage;
-   const job={...info,language,status:info.attempted?'error':info.cropRegion?'idle':'queued',error:info.error||'上次处理未完成，可重试',drafts:[],translation:null,translations:new Map(),corrected:info.result?.sourceText??null,added:[],projectId:'',retry:false};
-   if(info.result){try{accept(job,info.result.text);job.status='ready';}catch(e){job.error=e.message;}}
+   const job={...info,language,halted:info.cancelled===true,status:info.cancelled?'cancelled':info.attempted?'error':info.cropRegion?'idle':'queued',error:info.error||'上次处理未完成，可重试',drafts:[],translation:null,translations:new Map(),corrected:info.result?.sourceText??null,added:[],projectId:'',retry:false};
+   if(info.result&&!info.cancelled){try{accept(job,info.result.text);job.status='ready';}catch(e){job.error=e.message;}}
    const added=core.snapshot().todos.filter(t=>t.sourceImageId===job.id).map(t=>t.id);if(added.length){job.added=added;job.drafts=[];job.status='ready';}
    return job;
   });
@@ -47,24 +48,34 @@ export function createVision({document,core,api,onChange,onOpen,onConfigure,onAd
   catch{job.previewFailed=true;}finally{job.previewPending=false;changed();}
  }
  async function retry(job){
-  if(job.cropRegion&&!job.url)throw Error('请先检查选区预览');
+  if(job.cropRegion){
+   const img=document.querySelector('.ow-vision-preview img');
+   if(!job.url||img?.src!==job.url)throw Error(uiText('请先检查选区预览'));
+   await img.decode?.();
+   if(disposed||job.id!==selected||job.closing)return;
+  }
   if(job.checking||job.status==='processing'||isRunnable(job))return;
   if(job.mode==='translate'&&job.corrected!==null&&!job.corrected.trim())throw Error('请填写原文再重译');
   job.checking=true;
-  try{config=await api.config();if(disposed||!jobs.includes(job)||job.status==='processing')return;if(!config.enabled){onConfigure();return;}job.retry=true;job.status='queued';job.error='';changed();pump();}
+  try{config=await api.config();if(disposed||job.closing||!jobs.includes(job)||job.status==='processing')return;if(!config.enabled){onConfigure();return;}job.retry=true;job.status='queued';job.error='';changed();pump();}
   finally{job.checking=false;}
  }
  async function add(job){
   if(job.saving||job.added.length||job.proposed||['processing','queued'].includes(job.status)||job.closing)return;job.saving=true;document.defaultView.officeInteractionBusy=true;changed();try{
   const selectedDrafts=job.drafts.filter(d=>d.selected).map(d=>({...d}));if(!selectedDrafts.length)throw Error('请选择待办');
   if(selectedDrafts.some(d=>!d.text.trim()))throw Error('请填写待办名称');
+  if(selectedDrafts.some(d=>d.dueTime&&!d.dueDate))throw Error(uiText('请为带时间的草稿选择日期'));
   const source=await api.imageRetain(job.id);
-  const result=core.action('task-batch',{chain:job.chain===true,items:selectedDrafts.map(d=>({text:d.text,dueDate:d.dueDate,notes:d.notes,projectId:job.projectId,sourceImageId:job.id,sourceAttachmentId:source.id,sourceRegion:mapRegion(job.cropRegion,d.sourceRegion),attachments:[source.id]}))});
-  if(!result.ok)throw Error(result.error);job.added=result.todos.map(t=>t.id);job.drafts=[];changed();core.toast(uiText("已添加 {0} 条待办", result.todos.length));
+  const result=core.action('task-batch',{chain:job.chain===true,items:selectedDrafts.map(d=>({text:d.text,dueDate:d.dueDate,dueTime:d.dueTime,notes:d.notes,sourceQuote:d.quote,projectId:job.projectId,sourceImageId:job.id,sourceAttachmentId:source.id,sourceRegion:mapRegion(job.cropRegion,d.sourceRegion),attachments:[source.id]}))});
+  if(!result.ok)throw Error(result.error);job.added=result.todos.map(t=>t.id);job.confirmedDrafts=new Map(job.added.map((id,i)=>[id,selectedDrafts[i]]));job.drafts=[];changed();core.toast(uiText("已添加 {0} 条待办", result.todos.length));
   }finally{job.saving=false;document.defaultView.officeInteractionBusy=false;changed();}
  }
  let viewer=null;
  function mapRegion(outer,inner){if(!outer)return inner;if(!inner)return outer;const [x,y,w,h]=outer;return [x+w*inner[0],y+h*inner[1],w*inner[2],h*inner[3]];}
+ function unmapRegion(outer,region){
+  if(!outer||!region)return region;
+  const [x,y,w,h]=outer;return [(region[0]-x)/w,(region[1]-y)/h,region[2]/w,region[3]/h].map(n=>Math.max(0,Math.min(1,n)));
+ }
  function openOriginal(job,opener,draft){
   if(viewer||!job.url)return;
   const dialog=el('dialog','ow-image-reader'),bar=el('div','ow-reader-bar'),pane=el('div','ow-reader-pane'),image=el('img');
@@ -114,7 +125,7 @@ export function createVision({document,core,api,onChange,onOpen,onConfigure,onAd
     try{document.defaultView.localStorage.setItem(languageKey,preferredLanguage);}catch{}
     job.translation=job.translations.get(job.language)||null;if(job.translation)job.status='ready';else if(job.status!=='queued')job.status='idle';job.error='';changed();
    };language.title=uiText('翻译为');language.className='ow-vision-language';actions.append(language);}
-   if(job.status==='processing'){const status=el('div','ow-vision-progress');status.setAttribute('role','status');status.append(el('i','ow-vision-pulse'),el('span','',job.mode==='translate'?uiText('正在翻译…'):uiText('正在整理…')),button(uiText('停止'),async()=>{job.halted=true;job.status='cancelled';changed();await api.cancelVision(job.id);}));content.append(status);}
+   if(job.status==='processing'){const status=el('div','ow-vision-progress');status.setAttribute('role','status');status.append(el('i','ow-vision-pulse'),el('span','',job.mode==='translate'?uiText('正在翻译…'):uiText('正在整理…')),button(uiText('停止'),async()=>{job.halted=true;job.status='cancelled';changed();job.proposed=null;await api.cancelVision(job.id);}));content.append(status);}
    else if(isRunnable(job)){
     const chosen=job.id===priorityId;
     const next=button(chosen?uiText('已排下一张'):uiText('下一张处理'),()=>{if(isRunnable(job)&&jobs.includes(job)){priorityId=job.id;changed();pump();}});
@@ -152,15 +163,15 @@ export function createVision({document,core,api,onChange,onOpen,onConfigure,onAd
   }
 
   if(job.mode==='tasks'&&job.proposed){const pair=el('div','ow-translation-pair');
-   for(const [title,rows,adopt] of [['我的草稿',job.drafts,false],['新识别结果',job.proposed,true]]){const col=el('section','ow-translation-block');col.append(el('strong','',title));for(const d of rows)col.append(el('p','',[d.text,d.dueDate,d.notes].filter(Boolean).join(' · ')));col.append(button(adopt?uiText('采用新结果'):uiText('保留我的草稿'),()=>{if(adopt){job.drafts=job.proposed;job.edited=false;}job.proposed=null;changed();}));pair.append(col);}content.append(pair);}
+   for(const [title,rows,adopt] of [['我的草稿',job.drafts,false],['新识别结果',job.proposed,true]]){const col=el('section','ow-translation-block');col.append(el('strong','',title));for(const d of rows)col.append(el('p','',[d.text,d.dueDate,d.dueTime,d.notes].filter(Boolean).join(' · ')));col.append(button(adopt?uiText('采用新结果'):uiText('保留我的草稿'),()=>{if(adopt){job.drafts=job.proposed;job.edited=false;}job.proposed=null;changed();}));pair.append(col);}content.append(pair);}
   if(job.mode==='tasks'&&!job.proposed&&job.drafts.length){const list=el('div','ow-vision-drafts');for(const [index,draft]of job.drafts.entries()){
    const row=el('div','ow-vision-draft'),head=el('div','ow-fields'),check=el('input');check.type='checkbox';check.checked=draft.selected;check.setAttribute('aria-label',uiText('选择草稿 ')+(index+1));check.onchange=()=>{job.edited=true;draft.selected=check.checked;};
    const title=el('input');title.type='text';title.value=draft.text;title.maxLength=140;title.setAttribute('aria-label',uiText('截图待办名称 ')+(index+1));title.oninput=()=>{job.edited=true;draft.text=title.value;};
-   const date=el('input');date.type='date';date.value=draft.dueDate;date.setAttribute('aria-label',uiText('截图待办日期 ')+(index+1));date.onchange=()=>{job.edited=true;draft.inferred=false;draft.dueDate=date.value;};
-   head.append(check,title,date);if(draft.inferred&&draft.dueDate)head.append(button(uiText('清除推断日期'),()=>{job.edited=true;draft.dueDate='';draft.inferred=false;changed();}));const details=el('details');details.open=draft.expanded===true;details.ontoggle=()=>draft.expanded=details.open;const summary=el('summary','',uiText('备注')),notes=el('textarea');notes.value=draft.notes;notes.maxLength=2000;notes.setAttribute('aria-label',uiText('截图待办备注 ')+(index+1));notes.oninput=()=>{job.edited=true;draft.notes=notes.value;};details.append(summary,notes);const source=button(draft.sourceRegion?uiText('核对原文'):uiText('原文未定位'),()=>openOriginal(job,source,draft));source.disabled=!job.url;details.append(el('p','ow-muted',draft.quote||uiText('无可核对原句')),source);row.append(head,details);list.append(row);
+   head.append(check,title);appendDraftSchedule(head,draft,index,{dateLabel:'截图待办日期',onEdit:()=>{job.edited=true;}});
+   const details=el('details');details.open=draft.expanded===true;details.ontoggle=()=>draft.expanded=details.open;const summary=el('summary','',uiText('备注')),notes=el('textarea');notes.value=draft.notes;notes.maxLength=2000;notes.setAttribute('aria-label',uiText('截图待办备注 ')+(index+1));notes.oninput=()=>{job.edited=true;draft.notes=notes.value;};details.append(summary,notes);const source=button(draft.sourceRegion?uiText('核对原文'):uiText('原文未定位'),()=>openOriginal(job,source,draft));source.disabled=!job.url;details.append(el('p','ow-muted',draft.quote||uiText('无可核对原句')),source);row.append(head,details);list.append(row);
   }content.append(list);const project=select([['','日常待办'],...core.snapshot().projects.filter(p=>!p.archived).map(p=>[p.id,p.name])],job.projectId,'截图待办归属');project.onchange=()=>job.projectId=project.value;const row=el('div','ow-toolbar');const chain=el('input');chain.type='checkbox';chain.checked=!!job.chain;chain.onchange=()=>job.chain=chain.checked;row.append(project,field(uiText('依次执行'),chain),button(uiText('添加选中待办'),()=>add(job),'ow-primary'));content.append(row);}
   else if(job.mode==='tasks'&&job.status==='ready'&&!job.added.length&&!job.proposed)content.append(el('p','ow-muted',uiText('没有识别到可执行的待办')));
-  if(job.added.length){if(onAdded)content.append(button(uiText('查看已添加待办'),()=>onAdded(job.added)));content.append(el('p','ow-muted',uiText("已添加 {0} 条待办", job.added.length)));content.append(button(uiText('撤销添加'),()=>{const drafts=core.snapshot().todos.filter(t=>job.added.includes(t.id)).map(t=>({text:t.text,dueDate:t.dueDate||'',notes:t.notes||'',sourceRegion:t.sourceRegion,selected:true}));const result=core.action('delete-batch',{ids:job.added});if(!result.ok)throw Error(result.error);job.added=[];job.drafts=drafts;job.mode='tasks';changed();core.toast(uiText('已撤销'));}));}
+  if(job.added.length){if(onAdded)content.append(button(uiText('查看已添加待办'),()=>onAdded(job.added)));content.append(el('p','ow-muted',uiText("已添加 {0} 条待办", job.added.length)));content.append(button(uiText('撤销添加'),()=>{const drafts=core.snapshot().todos.filter(t=>job.added.includes(t.id)).map(t=>({...job.confirmedDrafts?.get(t.id),text:t.text,dueDate:t.dueDate||'',dueTime:t.dueTime||'',notes:t.notes||'',quote:t.sourceQuote||'',sourceRegion:unmapRegion(job.cropRegion,t.sourceRegion),selected:true}));const result=core.action('delete-batch',{ids:job.added});if(!result.ok)throw Error(result.error);job.added=[];job.drafts=drafts;job.mode='tasks';changed();core.toast(uiText('已撤销'));}));}
   layout.append(previewBox,content);root.append(layout);if(job.saving)for(const e of root.querySelectorAll('button,input,select,textarea'))e.disabled=true;return root;
  }
  const unsubscribe=api?.onImage?.(event=>void refresh(event).catch(e=>core.toast(e.message)));

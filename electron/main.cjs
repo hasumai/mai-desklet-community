@@ -106,10 +106,9 @@ function updateAppearance(change) {
 }
 const entry = path.join(__dirname, '..', 'src', 'index.html');
 const entryURL = pathToFileURL(entry).href;
-// Keep the existing friend-beta profile when upgrading.
-const suppliedProfile = app.commandLine?.getSwitchValue?.('user-data-dir');
-app.setPath('userData', suppliedProfile && path.isAbsolute(suppliedProfile)
-  ? suppliedProfile : path.join(app.getPath('appData'), 'IslandDesktopBeta'));
+// An explicit test profile takes precedence over a local legacy-profile selection.
+const {resolveUserProfile}=require('./user-profile.cjs');
+app.setPath('userData',resolveUserProfile(app.getPath('appData'),app.commandLine?.getSwitchValue?.('user-data-dir')));
 const hasLock = app.requestSingleInstanceLock();
 if (!hasLock) app.quit();
 

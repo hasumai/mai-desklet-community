@@ -86,10 +86,14 @@ class FileShelfService{
  trusted(event){const win=this.getWindow();return win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame&&event.senderFrame?.url===this.entryURL;}
  stage(payload){
   const name=safeName(payload?.name),data=payload?.bytes;
-  if(!(data instanceof Uint8Array)||data.byteLength>MAX_FILE||this.items.size>=10||this.bytes+data.byteLength>MAX_TOTAL)throw Error('暂存文件超出限制');
+  const previous=this.items.get(payload.replaceId);
+  if(payload.replaceId&&(!previous||previous.name!==name))throw Error('待替换文件已变化');
+  if(!(data instanceof Uint8Array)||data.byteLength>MAX_FILE||(!previous&&this.items.size>=10)||this.bytes-(previous?.size||0)+data.byteLength>MAX_TOTAL)throw Error('暂存文件超出限制');
   const id=randomUUID(),folder=path.join(this.session,id),sourcePath=path.join(folder,'snapshot'),exportDir=path.join(folder,'export'),exportPath=path.join(exportDir,name);
   fs.mkdirSync(exportDir,{recursive:true});try{fs.writeFileSync(sourcePath,data);}catch(error){fs.rmSync(folder,{recursive:true,force:true});throw error;}
-  this.items.set(id,{sourcePath,exportPath,size:data.byteLength,name,origin:typeof payload.origin==='string'&&path.isAbsolute(payload.origin)&&path.basename(payload.origin)===name?payload.origin:null});this.bytes+=data.byteLength;this.touch();return{id,name};
+  this.items.set(id,{sourcePath,exportPath,size:data.byteLength,name,origin:typeof payload.origin==='string'&&path.isAbsolute(payload.origin)&&path.basename(payload.origin)===name?payload.origin:null});this.bytes+=data.byteLength;
+  if(previous)this.release(payload.replaceId);
+  this.touch();return{id,name};
  }
  release(id){
   const item=this.items.get(id);if(!item)return;

@@ -1,5 +1,6 @@
 import { uiText } from './locale.mjs';
 import { CHAT_LIMITS, chatUsage, validateChatRequest } from './chat-model.mjs';
+import { appendDraftSchedule } from './draft-schedule.mjs';
 import { parseImageResult } from './vision-model.mjs';
 
 export function createAssistant({document,core,api,attachments,storeFile,onAdded,canSend=()=>true,onConfigure}){
@@ -80,8 +81,8 @@ export function createAssistant({document,core,api,attachments,storeFile,onAdded
   const p={messages:outgoing,summary:answer?'':summary,mode:responseMode,...(!summarize&&source?{attachment:source}:{})};
   validateChatRequest(p);forgetPrevious();
   const focusOnReply=root?.contains(document.activeElement);const id=++serial;busy=true;error='';draw();
-  try{if(!summarize&&pin){if(!pin.staged)pin.staged=(await storeFile(pin.file)).id;if(id!==serial)return;source=p.attachment=pin.staged;}const r=await api.ask(p);if(id!==serial)return;
-   failedCopy='';if(!answer&&!summarize)share='';
+  try{if(!answer&&!summarize)share='';if(!summarize&&pin){if(!pin.staged)pin.staged=(await storeFile(pin.file)).id;if(id!==serial)return;source=p.attachment=pin.staged;}const r=await api.ask(p);if(id!==serial)return;
+   failedCopy='';
    if(summarize){if(typeof r.text!=='string'||!r.text.trim()||r.text.length>CHAT_LIMITS.summary)throw Error('摘要过长或无效，可重试或手动整理');summaryDraft=r.text;summaryOpen=true;}
    else{
     if(typeof r.text!=='string'||r.text.length>CHAT_LIMITS.message)throw Error('回复过长，请缩小问题');
@@ -118,8 +119,9 @@ export function createAssistant({document,core,api,attachments,storeFile,onAdded
     drafts[invalid].invalid=true;markTitle(invalid);
     titles[invalid].focus();return;
    }
-   const items=drafts.filter(d=>d.selected).map(d=>({text:d.text.trim(),dueDate:d.dueDate,notes:d.notes,
+   const items=drafts.filter(d=>d.selected).map(d=>({text:d.text.trim(),dueDate:d.dueDate,dueTime:d.dueTime,notes:d.notes,
     projectId:d.projectOverride??project,attachments:d.attachment?[d.attachment]:[]}));
+   if(items.some(d=>d.dueTime&&!d.dueDate))throw Error(uiText('请为带时间的草稿选择日期'));
    const available=new Set(core.snapshot().projects.filter(p=>!p.archived).map(p=>p.id));
    if(items.some(item=>item.projectId&&!available.has(item.projectId)))throw Error('草稿所属项目已不可用，请重新选择归属');
    const r=core.action('task-batch',{items,chain});if(!r.ok)throw Error(r.error);
@@ -148,11 +150,11 @@ export function createAssistant({document,core,api,attachments,storeFile,onAdded
   for(const [i,d] of drafts.entries()){
    const row=node('div','ow-fields'),check=input('checkbox',uiText('选择草稿 ')+(i+1));checks.push(check);
    check.checked=d.selected;check.onchange=()=>{d.selected=check.checked;syncSelection();};
-   const title=input('text',uiText('草稿名称'),d.text,140),date=input('date',uiText('草稿日期'),d.dueDate);
+   const title=input('text',uiText('草稿名称'),d.text,140);
    const hint=node('small','ow-draft-error',uiText('请填写待办名称'));hint.id='ow-draft-error-'+i;hint.hidden=true;
    titles.push(title);hints.push(hint);
    title.oninput=()=>{d.text=title.value;if(d.text.trim())d.invalid=false;markTitle(i);};
-   date.onchange=()=>{d.dueDate=date.value;d.inferred=false;draw();};row.append(check,title,date);if(d.inferred&&d.dueDate)row.append(button(uiText('清除推断日期'),()=>{d.dueDate='';date.value='';draw();}));if(d.quote)row.append(node('small','',d.quote));
+   row.append(check,title);appendDraftSchedule(row,d,i,{dateLabel:'草稿日期'});if(d.quote)row.append(node('small','',d.quote));
    const detail=node('details','ow-details'),notes=node('textarea');
    notes.value=d.notes;notes.maxLength=2000;notes.setAttribute('aria-label',uiText('草稿备注 ')+(i+1));notes.oninput=()=>d.notes=notes.value;
    const caption=node('summary');
@@ -259,7 +261,7 @@ export function createAssistant({document,core,api,attachments,storeFile,onAdded
    const busy=(state.todos||[]).flatMap(t=>t.timeBlocks||[]).filter(b=>b.date===day.value&&b.end>lo&&b.start<hi).sort((a,b)=>a.start-b.start);
    const intervals=[];let at=lo;for(const b of busy){if(b.start>at)intervals.push('空闲 '+hm(at)+'–'+hm(b.start));if(b.end>at){intervals.push('忙 '+hm(Math.max(at,b.start))+'–'+hm(Math.min(hi,b.end)));at=Math.min(hi,b.end);}}
    if(at<hi)intervals.push('空闲 '+hm(at)+'–'+hm(hi));preview.textContent=share=day.value+' '+intervals.join('、');
-  }),preview,button(uiText('取消附带'),()=>{share='';preview.textContent='';}));const invalidate=()=>{share='';preview.textContent='';};for(const control of [task,notes,day,start,end])control.addEventListener('input',invalidate);composer.append(ctx);composer.append(text,budgetHint,row,attachmentBox);root.append(composer);
+  }),preview,button(uiText('取消附带'),()=>{share='';preview.textContent='';}));const invalidate=()=>{share='';preview.textContent='';};for(const control of [task,notes,day,start,end]){control.addEventListener('input',invalidate);control.addEventListener('change',invalidate);}composer.append(ctx);composer.append(text,budgetHint,row,attachmentBox);root.append(composer);
   const chatBody=node('div','ow-chat-scroll');for(const child of [...root.childNodes])if(child!==composer&&child!==toolbar)chatBody.append(child);root.insertBefore(chatBody,composer);
   const updateReading=()=>{
    if(!latest)return;

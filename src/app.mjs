@@ -2825,8 +2825,17 @@ function openMaterials(){
  const useSelection=()=>{shelfSelecting=true;renderShelf();};
  const setVersion=async(target,version)=>{
   const err=validateShelfFile(shelf.filter(i=>i!==target).map(i=>i.file),version.file);if(err)throw Error(err);
-  const previous=target.dragId;target.dragId=null;URL.revokeObjectURL(target.url);Object.assign(target,{file:version.file,url:URL.createObjectURL(version.file),originFile:version.originFile,stageFailed:false});
-  changing=true;renderShelf();draw();try{if(previous)await desktop.shelf.releaseFile(previous);await prepareShelfItem(target);}finally{changing=false;draw();}
+  if(changing||!shelf.includes(target))throw Error(uiText('请重新选择文件'));
+  const previous=target.dragId, file=version.file, url=URL.createObjectURL(file);
+  changing=true;draw();
+  try{
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   const next=await desktop.shelf.stageFile({name:file.name,bytes,replaceId:previous},version.originFile);
+   if(!shelf.includes(target)){await desktop.shelf.releaseFile(next.id);throw Error(uiText('请重新选择文件'));}
+   URL.revokeObjectURL(target.url);
+   Object.assign(target,{file,url,originFile:version.originFile,dragId:next.id,stageFailed:false});
+   renderShelf();
+  }finally{if(target.url!==url)URL.revokeObjectURL(url);changing=false;draw();}
  };
  function draw(){
   list.replaceChildren();groups.replaceChildren();versions.replaceChildren();

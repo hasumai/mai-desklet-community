@@ -56,7 +56,7 @@ export function sourceRegion(value){
 }
 export function taskDetails(t = {}) {
   const readingRegions=Object.fromEntries((Array.isArray(t.attachments)?t.attachments:[]).slice(0,30).filter(id=>/^[a-f0-9-]{36}$/.test(id)&&sourceRegion(t.readingRegions?.[id]).sourceRegion).map(id=>[id,sourceRegion(t.readingRegions[id]).sourceRegion]));
-  return {...(Object.keys(readingRegions).length?{readingRegions}:{}),...sourceRegion(t.sourceRegion),...(/^[a-f0-9-]{36}$/.test(t.sourceAttachmentId)?{sourceAttachmentId:t.sourceAttachmentId}:{}),...meetingFields(t),...(Number.isInteger(t.estimateMinutes)&&t.estimateMinutes>=5&&t.estimateMinutes<=480?{estimateMinutes:t.estimateMinutes}:{}),
+  return {...(Object.keys(readingRegions).length?{readingRegions}:{}),...sourceRegion(t.sourceRegion),...(clean(t.sourceQuote,500)?{sourceQuote:clean(t.sourceQuote,500)}:{}),...(/^[a-f0-9-]{36}$/.test(t.sourceAttachmentId)?{sourceAttachmentId:t.sourceAttachmentId}:{}),...meetingFields(t),...(Number.isInteger(t.estimateMinutes)&&t.estimateMinutes>=5&&t.estimateMinutes<=480?{estimateMinutes:t.estimateMinutes}:{}),
     ...(/^([01]\d|2[0-3]):[0-5]\d$/.test(t.dueTime||'')?{dueTime:t.dueTime}:{}),...(clean(t.sourceImageId,100)?{sourceImageId:clean(t.sourceImageId,100)}:{}),parentId:clean(t.parentId,100),position:t.position&&Number.isFinite(t.position.x)&&Number.isFinite(t.position.y)?{x:Math.max(0,Math.min(10000,t.position.x)),y:Math.max(0,Math.min(10000,t.position.y))}:null,projectId:clean(t.projectId,100),stage:STAGES.includes(t.stage)?t.stage:STAGES[0],
     timeBlocks:normalizeTimeBlocks(t.timeBlocks),
     dependencies:Array.isArray(t.dependencies)?[...new Set(t.dependencies.filter(x=>typeof x==='string'))]:[],
@@ -112,7 +112,7 @@ export function editOfficeTask(state, id, patch) {
   if(next.parentId===id||descendantIds(state.todos,id).has(next.parentId))return {ok:false,error:'不能将任务移入自己或自己的子任务'};
   if(t.projectId!==next.projectId&&state.todos.some(x=>x.parentId===id))return {ok:false,error:'请先移出子任务，再切换项目'};
   const text=patch.text===undefined?t.text:clean(patch.text,140);if(!text)return {ok:false,error:'请填写任务名称'};
-  for(const field of ['sourceImageId','sourceRegion','sourceAttachmentId','readingRegions'])if(!Object.hasOwn(next,field))delete t[field];
+  for(const field of ['sourceImageId','sourceRegion','sourceQuote','sourceAttachmentId','readingRegions'])if(!Object.hasOwn(next,field))delete t[field];
   if(!next.contact)delete t.contact;
   if(!next.estimateMinutes)delete t.estimateMinutes;if(!next.dueTime)delete t.dueTime;
   Object.assign(t,next,{text});return {ok:true,todo:t};

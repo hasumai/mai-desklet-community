@@ -462,7 +462,7 @@ function boot(){
     const line=node('div','ow-task-line'),done=input('checkbox');done.checked=t.done;done.setAttribute('aria-label',uiText('完成 ')+t.text);done.onchange=()=>{act('done',{id:t.id,done:done.checked});renderCards();};
     line.append(done,button(t.text,()=>editTask(t),'ow-task-title'),button('▶',()=>core.focus(t.id),'ow-play'));line.lastChild.title=uiText('关联任务并开始专注');card.append(line);
     const meta=node('div','ow-meta');const project=s.projects.find(p=>p.id===t.projectId);if(paths.has(t.id))appendSearchPath(meta,paths.get(t.id));else if(project&&view!=='projects')meta.append(node('span','',project.name));if(t.dueDate)meta.append(node('span','',t.dueDate));if(t.requester)meta.append(node('span','',t.requester));if(t.attachments?.length)meta.append(node('span','',uiText("附件 {0}", t.attachments.length)));if(t.sourceImageId&&(t.attachments?.length)){
-     const source=button(uiText('原图'),run(()=>previewAttachment(sourceId(t),t.sourceRegion)),'ow-chip');source.title=uiText('查看任务原图');meta.append(source);
+     const source=button(uiText('原图'),run(()=>previewAttachment(sourceId(t),t.sourceRegion,t.sourceQuote)),'ow-chip');source.title=uiText('查看任务原图');meta.append(source);
     }card.append(meta);
     if(t.dependencies?.length){const deps=node('div','ow-deps');for(const id of t.dependencies.slice(0,3)){const prior=s.todos.find(t=>t.id===id);if(prior)deps.append(button((prior.done?'✓ ':'← ')+prior.text,()=>editTask(prior),'ow-chip'));}if(t.dependencies.length>3)deps.append(button(uiText('全部 ')+t.dependencies.length+uiText(' 项'),()=>editTask(t),'ow-chip'));card.append(deps);}
     if(view==='projects'){const row=node('div','ow-connect');const b=button(linkFrom===t.id?uiText('取消连接'):uiText('连接'),()=>{linkFrom=linkFrom===t.id?'':t.id;renderCards();},'ow-chip');b.title=uiText('选择前置任务，再选择后续任务');row.append(b);
@@ -759,7 +759,7 @@ function boot(){
   const head=node('div','ow-toolbar');head.append(button(uiText('保存'),run(()=>{if(navigationBusy())return;act('task',editor);taskDrafts.delete(editor._draftKey);finish();core.expression?.('happy');}),'ow-primary'));if(editor.id)head.append(button(uiText('删除'),()=>{if(confirm(uiText('删除这条任务？专注记录会保留。'))){act('delete',{id:editor.id});taskDrafts.delete(editor._draftKey);finish();}}));form.append(head);
   if(editor.id){const task=s.todos.find(t=>t.id===editor.id);
    head.append(button(uiText('日程'),()=>jump('agenda'),'ow-chip'));
-   if(task?.sourceImageId&&(task.attachments?.length))head.append(button(uiText('原图'),run(()=>previewAttachment(sourceId(task),task.sourceRegion)),'ow-chip'));
+   if(task?.sourceImageId&&(task.attachments?.length))head.append(button(uiText('原图'),run(()=>previewAttachment(sourceId(task),task.sourceRegion,task.sourceQuote)),'ow-chip'));
   }
   const savedTask=editor.id&&s.todos.find(t=>t.id===editor.id);
   if(savedTask)wrap.extras(form,savedTask);
@@ -793,12 +793,12 @@ function boot(){
   if(editor.projectId){const deps=node('div','ow-dependency-editor'),title=node('h3','',uiText('前置任务')),find=input('search','',uiText('搜索前置任务')),list=node('div');find.setAttribute('aria-label',uiText('搜索前置任务'));const choices=s.todos.filter(t=>t.projectId===editor.projectId&&t.id!==editor.id);let text='';
    const count=()=>title.textContent=uiText('前置任务 · ')+(editor.dependencies||[]).length;
    const draw=()=>{const page=pager.page(choices.filter(t=>t.text.toLowerCase().includes(text.toLowerCase())),'deps|'+(editor.id||'new')+'|'+text,50,draw);list.replaceChildren(...(page.controls?[page.controls]:[]));const selected=new Set(editor.dependencies||[]);for(const t of page.items){const c=input('checkbox');c.checked=selected.has(t.id);c.onchange=()=>{editor.dependencies=c.checked?[...new Set([...(editor.dependencies||[]),t.id])]:(editor.dependencies||[]).filter(id=>id!==t.id);count();};list.append(field(t.text,c));}};find.oninput=()=>{text=find.value;draw();};deps.append(title,find,list);count();draw();details.append(deps);}
-  const attachments=node('div','ow-attachments');for(const id of editor.attachments){const a=attachmentItems.find(a=>a.id===id);const row=node('div','ow-toolbar');row.append(button(a?.name||uiText('附件'),run(()=>previewAttachment(id,editor.readingRegions?.[id]||(id===editor.sourceAttachmentId?editor.sourceRegion:null)))),Object.assign(button('×',()=>{editor.attachments=editor.attachments.filter(x=>x!==id);render();}),{ariaLabel:uiText('移除附件 ')+(a?.name||uiText('附件'))}));
+  const attachments=node('div','ow-attachments');for(const id of editor.attachments){const a=attachmentItems.find(a=>a.id===id);const row=node('div','ow-toolbar');row.append(button(a?.name||uiText('附件'),run(()=>previewAttachment(id,editor.readingRegions?.[id]||(id===editor.sourceAttachmentId?editor.sourceRegion:null),id===editor.sourceAttachmentId?editor.sourceQuote:''))),Object.assign(button('×',()=>{editor.attachments=editor.attachments.filter(x=>x!==id);render();}),{ariaLabel:uiText('移除附件 ')+(a?.name||uiText('附件'))}));
    const target=editor,picker=input('file'),references=s.todos.filter(t=>t.attachments?.includes(id)).length;picker.hidden=true;
    picker.onchange=run(async()=>{const replacement=picker.files?.[0];if(!replacement||!confirm(uiText('该附件已被 ')+references+uiText(' 项任务引用。仅替换当前任务中的附件？')))return;
     const fresh=await storeFile(replacement);if(editor!==target||!target.attachments.includes(id))return;
     target.attachments=target.attachments.map(old=>old===id?fresh.id:old);
-    if(target.sourceAttachmentId===id){target.sourceAttachmentId=/^image\//.test(fresh.type)?fresh.id:'';target.sourceRegion=null;if(!target.sourceAttachmentId)target.sourceImageId='';}
+    if(target.sourceAttachmentId===id){target.sourceAttachmentId=/^image\//.test(fresh.type)?fresh.id:'';target.sourceRegion=null;target.sourceQuote='';if(!target.sourceAttachmentId)target.sourceImageId='';}
     render();});row.append(picker,button(uiText('替换'),()=>picker.click(),'ow-chip'));attachments.append(row);}
   const file=input('file');file.multiple=true;file.setAttribute('aria-label',uiText('添加任务附件'));
   async function addAttachments(files){
@@ -836,17 +836,17 @@ function boot(){
    const current=draft?editor:core.snapshot().todos.find(t=>t.id===target.id);
    if(!current||(draft&&current!==draft)||(!draft&&core.snapshot().activeFocus?.taskId!==target.id))throw Error('当前任务已切换，请重新选择');
    if((current.attachments||[]).length>=30)throw Error('每条任务最多 30 个附件');
-   const fields={attachments:[...(current.attachments||[]),a.id],sourceAttachmentId:a.id,sourceImageId:current.sourceImageId||a.id,sourceRegion:payload.region,readingRegions:{...current.readingRegions,[a.id]:payload.region}};
+   const fields={attachments:[...(current.attachments||[]),a.id],sourceAttachmentId:a.id,sourceImageId:current.sourceImageId||a.id,sourceRegion:payload.region,sourceQuote:'',readingRegions:{...current.readingRegions,[a.id]:payload.region}};
    if(draft){Object.assign(draft,fields,{_detailsOpen:true});}else act('task',{id:current.id,...fields});linked=true;attachmentItems.push(a);if(draft)render();core.toast(draft?uiText('截图已加入草稿，保存后生效'):uiText('截图已关联'));
   }catch(e){message(e);}finally{if(staged)await api.finishDelivery({token:staged.token,discard:!linked}).catch(message);}
  });
  window.addEventListener('island-task-source',e=>{
   const t=core.snapshot().todos.find(t=>t.id===e.detail);
   if(!t?.sourceImageId||!t.attachments?.length||!allowed())return;
-  open('tasks',{preserveCard:true});previewAttachment(sourceId(t),t.sourceRegion).catch(message);
+  open('tasks',{preserveCard:true});previewAttachment(sourceId(t),t.sourceRegion,t.sourceQuote).catch(message);
  });
  function sourceId(t){return t.attachments.includes(t.sourceAttachmentId)?t.sourceAttachmentId:t.attachments[0];}
- async function previewAttachment(id,region){
+ async function previewAttachment(id,region,quote){
   if(!allowed())return;
   const epoch=navigationEpoch,parent=captureFrame();
   const item=attachmentItems.find(a=>a.id===id)||await api.read(id);
@@ -872,7 +872,7 @@ function boot(){
     const zoom=button(uiText('查看标记区域'),()=>{if(!img.naturalWidth)return;const show=focus.hidden;
      if(show){const sw=img.naturalWidth*w,sh=img.naturalHeight*h,scale=Math.min(1,1600/sw,1200/sh);focus.width=Math.max(1,Math.round(sw*scale));focus.height=Math.max(1,Math.round(sh*scale));focus.getContext('2d').drawImage(img,x*img.naturalWidth,y*img.naturalHeight,sw,sh,0,0,focus.width,focus.height);}
      focus.hidden=!show;frame.hidden=show;zoom.textContent=show?uiText('查看全图'):uiText('查看标记区域');});actions.append(zoom);
-   }else section.append(img);img.onload=img.onerror=()=>URL.revokeObjectURL(url);
+   }else section.append(img);if(quote)section.append(node('blockquote','',quote));img.onload=img.onerror=()=>URL.revokeObjectURL(url);
    actions.append(button(uiText('贴到桌面'),run(async()=>{
     const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});
     await window.islandDesktop.shelf.pinImage({dataUrl,title:item.name,atCursor:false});
