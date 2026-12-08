@@ -1,26 +1,28 @@
 # MAI Desklet
 
-MAI Desklet 把待办、番茄钟和工作回顾放进 Windows 屏幕顶部的一枚胶囊。早上排好执行队列，做事时只展开当前任务，收工后就能从时间线上找回今天完成了什么。也可以让一只史莱姆沿桌面边缘巡视，需要时在它停下的地方展开面板。
+**English** · [简体中文](docs/readme/zh-CN.md) · [日本語](docs/readme/ja.md) · [Español](docs/readme/es.md)
 
-**[下载 Windows x64 测试版](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.194)** · [查看所有版本](https://github.com/hasumai/mai-desklet-community/releases) · [反馈问题或建议](https://github.com/hasumai/mai-desklet-community/issues)
+MAI Desklet keeps your task list, focus timer and daily timeline in a small panel at the top of your Windows desktop. Queue up your work in the morning, start a timer for the next task, and see what you finished at the end of the day. If you prefer a desktop pet, a slime can wander along the edge of your screen and open the panel wherever it stops.
 
-![今日看板示例，左侧时间轴标出番茄时段和任务完成节点，右侧按时间列出明细](docs/media/today.png)
+**[Download the Windows x64 beta](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.194)** · [All releases](https://github.com/hasumai/mai-desklet-community/releases) · [Feedback and issues](https://github.com/hasumai/mai-desklet-community/issues)
 
-*示例中的一天完成了 3 项任务、专注了 75 分钟、喝了 1000 ml 水。任务名称和记录均为演示数据。*
+![Daily dashboard with focus sessions and task completions on the left and a chronological list on the right](docs/media/today.png)
 
-[安装与首次使用](#安装与首次使用) · [安排任务与回顾](#安排任务与回顾) · [桌宠与快捷操作](#桌宠与快捷操作) · [备份与换机](#备份与换机) · [常见问题](#常见问题) · [从源码运行](#从源码运行)
+*One example day: 3 tasks completed, 75 minutes of focus and 1,000 ml of water. Both screenshots use fictional tasks. The current desktop interface is in Simplified Chinese. This guide includes the labels to look for.*
 
-## 安装与首次使用
+[Getting started](#getting-started) · [Planning and reviews](#planning-and-reviews) · [Desktop controls](#desktop-controls) · [Backup and transfer](#backup-and-transfer) · [Common questions](#common-questions) · [Run from source](#run-from-source)
 
-1. 在上方下载页展开 **Assets**，选择 `MAI-Desklet-0.3.0-beta.194-Setup-x64.exe`。适用于 Windows 10/11 x64，安装版可从开始菜单直接运行，无需安装 Node.js 或保留命令行窗口。
-2. 从开始菜单打开 **MAI Desklet**。首次引导可选「稍后设置」。将鼠标移到顶部胶囊，或点击胶囊展开。展开后点左上角的功能名称，可以切换卡片。
-3. 按 `Ctrl + Alt + Q`，输入「校对演示文案」，选择「记下」。未指定日期时默认安排在今天。也可以输入「明天下午三点 校对演示文案」，录入框会先显示识别出的日期和截止时间。
-4. 打开「待办清单」核对新任务，再点右上角看板图标进入「待办优先级」。做完以后勾选这项待办，回到「今日轨迹」就能看到第一个完成节点。
+## Getting started
+
+1. On the download page, expand **Assets** and choose `MAI-Desklet-0.3.0-beta.194-Setup-x64.exe`. The installer runs on Windows 10/11 x64. Launch **MAI Desklet** from Start. The installed app runs independently of Node.js or a terminal.
+2. Choose **Set up later (稍后设置)** to skip the welcome screen. Hover over or click the top panel to expand it. Click the name in its upper-left corner to switch cards.
+3. Press `Ctrl + Alt + Q`, enter `Review the demo slides`, then select **Save (记下)**. A task defaults to today. To try a due date, paste `明天下午三点 Review the demo slides`. The Chinese date prefix means *tomorrow at 3 pm*. Check the date and time in the preview before saving.
+4. Find the new task in **Tasks (待办清单)**. Open the dashboard using the icon at the top right and choose **Task priorities (待办优先级)**. Once you check off the task in your list, its completion appears in **Today's timeline (今日轨迹)**.
 
 <details>
-<summary>如何核对下载的安装包？</summary>
+<summary>Verify the installer with PowerShell</summary>
 
-此测试版安装包尚未签名。可从同一发布页下载同名的 `.sha256` 文件，在两个文件所在的目录运行以下 PowerShell 命令。两行摘要应一致，字母大小写不影响比对。
+This beta installer is unsigned. Download the matching `.sha256` file from the same release. Run these commands in your downloads folder and compare the two hashes. Letter case does not matter.
 
 ```powershell
 (Get-FileHash .\MAI-Desklet-0.3.0-beta.194-Setup-x64.exe -Algorithm SHA256).Hash
@@ -29,62 +31,60 @@ Get-Content .\MAI-Desklet-0.3.0-beta.194-Setup-x64.exe.sha256
 
 </details>
 
-## 安排任务与回顾
+## Planning and reviews
 
-**先定优先级，再决定下一件事。** 把「待分配」里的任务拖进中间的四象限，纵向越高越重要，横向越靠右越紧急。点任务上的「加入队列」，就能在右侧拖动排序；也可以用上下箭头微调。例如，先修正今天要演示的按钮，再画下周的首页草图。调整队列顺序会保留象限和安排日期。
+Drag a task from **Unassigned (待分配)** onto the four-quadrant board. Importance increases from bottom to top and urgency from left to right. Click **Add to queue (加入队列)**, then drag tasks on the right or use the arrow buttons to order them. For example, fix the button for today's demo first and sketch next week's home page second. Each task keeps its quadrant and scheduled date when you reorder it.
 
-![待办优先级示例，左侧待分配，中间四象限，右侧执行队列第一项是修正演示按钮，第二项是画下周首页草图](docs/media/priority.png)
+![Five sample tasks across the inbox and four quadrants; the queue starts with fixing the demo button, followed by sketching next week's home page](docs/media/priority.png)
 
-**把专注时间记到任务上。** 进入「番茄专注」，关联待办，再启动倒计时或正计时。暂停期间不累计专注。一次专注结束后，可以继续做同一任务，实际交付时再勾选完成。如果要给队列留出具体时段，在「执行队列」选「安排到日程」，或从展开面板下边缘下拉进入工作台，打开「日程」。
+In **Focus (番茄专注)**, select a task and start a countdown or a stopwatch. Pausing stops the focus clock. You can spend several sessions on the same task and check it off when the work is done. To reserve a time slot, choose **Schedule (安排到日程)** in the queue. You can also pull the expanded panel down from its bottom edge and open **Schedule (日程)** in the workspace.
 
-**按天看过程，按周写总结。**
-
-| 看板页 | 可以回答什么 |
+| Dashboard tab | What you can do |
 | --- | --- |
-| 今日轨迹 | 我今天何时在专注、何时完成任务、喝了多少水？打开时间线查看对应记录，在饮水卡点「记一杯」补记饮水。 |
-| 待办优先级 | 哪些事重要，下一件做什么？勾选完成后，任务会移出象限和执行队列，完成记录可在回顾中查看。 |
-| 每周回顾 | 本周实际完成了什么？可切换周次，按天查看明细，再「复制总结」或「导出 TXT」写周报。统计按本地周一至周日和实际完成日期归周。 |
-| 软件使用 | 前台软件分别用了多久？可查看时间轴与排行，在「记录设置」调整空闲判定、排除软件或导出记录。示例数据可通过「查看示例」单独查看。 |
+| Today's timeline (今日轨迹) | See when you focused, when you finished tasks and how much water you logged. Use **记一杯** on the water card to log a cup. |
+| Task priorities (待办优先级) | Choose your next task. Checking it off removes it from the quadrants and queue. Its completion stays available in your review. |
+| Weekly review (每周回顾) | Switch weeks, browse daily entries, then copy the summary (**复制总结**) or export it as text (**导出 TXT**). Weeks run Monday through Sunday in local time and use the date you completed each task. |
+| App usage (软件使用) | View foreground time by app and on a timeline. Under **记录设置**, adjust the idle threshold, exclude apps or export records. **查看示例** opens sample data. |
 
-## 桌宠与快捷操作
+## Desktop controls
 
-| 想做的事 | 操作 |
+| To… | Use… |
 | --- | --- |
-| 在顶部胶囊与桌宠之间切换 | 右键系统托盘中的应用图标，在「显示模式」选「仅顶部灵动岛」或「史莱姆巡视 · 原地展开」。同一菜单中可打开「离线动作手册」。 |
-| 找回窗口 | 按 `Ctrl + Shift + Space` 显示或隐藏。快捷键被占用时，用托盘菜单的「显示灵动岛」。 |
-| 多屏使用或字体太小 | 托盘 →「显示器」选目标屏幕；「界面大小」提供 100%、125%、150% 三档。 |
-| 临时收纳文件或贴图 | 打开「临时文件架」拖入文件。用「整理拖出」排列要交付的材料，用「找回贴图」查看保存在本机的贴图。 |
-| 完全退出 | 在系统托盘菜单中选「退出」。下次可从开始菜单重新打开。 |
+| Switch between the top panel and the slime | Right-click the tray icon. Under **显示模式**, choose **仅顶部灵动岛** for the top panel or **史莱姆巡视 · 原地展开** for the roaming pet. **离线动作手册** opens the offline motion guide. |
+| Show or hide the panel | Press `Ctrl + Shift + Space`. If another app uses the shortcut, choose **显示灵动岛** in the tray menu. |
+| Change the monitor or scale | Choose **显示器** in the tray menu. **界面大小** offers 100%, 125% and 150%. |
+| Gather files and pinned images | Drag files onto **临时文件架**. Choose **整理拖出** to arrange a batch for dragging out, or **找回贴图** to find locally saved pinned images. |
+| Quit the app | Choose **退出** from the tray menu. Relaunch it from Start. |
 
-## 备份与换机
+## Backup and transfer
 
-待办、专注和饮水等记录随当前 Windows 用户保存在本机。换电脑前，在**桌面版**操作：
+Your Windows user profile holds your tasks, focus records and water log. To move them to another PC, use the desktop app on both machines.
 
-1. 展开胶囊，从下边缘下拉进入工作台，打开「设置」→「备份与恢复」。
-2. 在「导出范围」勾选要带走的资料。例如勾选「项目与待办」和「专注、完成与日结记录」，便能同时带走任务和回顾。要带走任务附件，另勾选「任务附件」；工资与账本、桌宠成长也可单独选择。点「保存备份」，将文件复制到新电脑。
-3. 在新电脑的同一页面点「选择备份」→「预览恢复」。已有记录时可选「合并到本机」，并为冲突记录选择「保留本机」或「采用备份」。选择「替换所选资料」会覆盖所选范围，确认前请核对预览数量。
+1. Expand the panel and pull down from its bottom edge. Open **Settings (设置) → Backup and restore (备份与恢复)**.
+2. Under **导出范围**, choose **项目与待办** for projects and tasks and **专注、完成与日结记录** for focus, completions and daily reviews. Select **任务附件** to include task attachments. Personal finance and pet growth are separate choices. Select **保存备份** and copy the file to the other PC.
+3. On the new PC, open the same page and choose **选择备份 → 预览恢复**. To merge, choose **合并到本机**, then decide whether conflicts keep the local record (**保留本机**) or use the backup (**采用备份**). **替换所选资料** overwrites the selected categories. Check the preview counts before confirming.
 
-任务、计时和本地周回顾可以独立使用。连接 Codex 额度会使用本机已登录的 Codex 查询额度；启用「AI 自动周总结」后，查看周回顾会把该周任务标题、备注、项目背景和专注记录发给已配置的模型服务。只需本地周报时，直接使用「复制总结」即可。
+Tasks, timers and local weekly reviews work independently. The Codex quota card queries the Codex account signed in on your PC. If you enable **AI 自动周总结**, opening a weekly review sends that week's task titles, notes, project context and focus records to your configured model provider. For a local report, use **复制总结**.
 
-## 常见问题
+## Common questions
 
-**待办明明有十几项，为什么今天显示 0？** 「今天待完成」按安排日期筛选尚未完成的任务，「今日完成任务」按实际勾选完成的日期计数。在「待办清单」切到「全部」检查日期和完成状态；旧任务若未安排日期，可用「未安排任务 → 今天」。本地日历也按任务的安排日期展示。
+**Why does today show zero when my list has tasks?** Tasks due today and tasks completed today are separate counts. Open **待办清单 → 全部** to check dates and completion status. Use **未安排任务 → 今天** to assign undated tasks to today. The local calendar shows tasks by scheduled date.
 
-**我用的是 Codex 桌面端，怎么连额度？** 先在 Windows 的 Codex 中登录，再到 MAI Desklet 的「AI 额度」点「连接额度」。应用优先发现桌面版自带的本机组件，也支持已安装的原生 CLI。连接后默认每 60 秒刷新。每条进度对应各自额度池和时间窗口的剩余比例。若提示过期，显示的是上次读数；检查网络和当前账号后点「重试」或「刷新」。
+**I use Codex Desktop. How do I see my quota?** Sign in to Codex on Windows. In MAI Desklet, open **AI 额度 → 连接额度**. The app looks for the native component included with Codex Desktop first and also supports an installed native CLI. After connection, it refreshes every 60 seconds by default. Each bar shows the remaining percentage for its own pool and time window. An expired reading is the last known value. Check the network and account, then choose **重试** (retry) or **刷新** (refresh).
 
-**浏览器里能看到界面，为什么没有托盘或额度？** 浏览器预览适合体验待办和看板，预览资料存在当前浏览器。系统托盘、全局快捷键、本机额度和桌宠需要 Windows 桌面版。安装后此前在浏览器录入的任务也不会自动同步。
+**Why are the tray icon and quota missing in the browser?** The browser preview lets you try the task list and dashboard and stores its data in that browser. The tray icon, global shortcuts, local quota and pet need the Windows desktop app. Browser tasks do not automatically transfer to the installed app.
 
-## 从源码运行
+## Run from source
 
-在 Windows x64 安装 Node.js 24.15 或更新的 24.x 版本，下载并解压仓库源码。在含 `package.json` 的目录运行：
+On Windows x64, install Node.js 24.x, version 24.15 or later. Extract the source and run the following commands in the folder containing `package.json`.
 
 ```powershell
 npm ci
 npm start
 ```
 
-启动和打包会用 Windows .NET Framework 的 C# 编译器和 Windows Media 元数据编译本机辅助程序。`npm run preview` 在本机 4173 端口提供浏览器预览；`npm run check` 检查 JavaScript 语法；`npm run dist:win` 将 Windows x64 安装包写入 `dist/`。
+Startup and packaging use the Windows .NET Framework C# compiler and Windows Media metadata to build native helpers. Use `npm run preview` for a browser preview on local port 4173, `npm run check` for JavaScript syntax checks, and `npm run dist:win` to write the x64 installer to `dist/`.
 
-作者 **hasumai**。[MIT 许可证](LICENSE)
+By **hasumai**. [MIT License](LICENSE)
 
-如果它帮你完成了工作，欢迎给项目点一颗 Star。遇到问题时，附上版本号、Windows 版本、操作步骤和预期结果，可以让问题更容易复现。截图请使用示例任务，并遮住账号信息。[提交反馈](https://github.com/hasumai/mai-desklet-community/issues)
+If MAI Desklet helped you finish something, a star helps others find it. When reporting an issue, include the app and Windows versions, steps to reproduce and what you expected. Use sample tasks in screenshots and hide account details. [Open an issue](https://github.com/hasumai/mai-desklet-community/issues)
