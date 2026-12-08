@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="slime-action-digest" content="ACTION_LIBRARY_DIGEST"><title>史莱姆动作手册</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f5f1;color:#1b2825;font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif;margin:0}main{max-width:880px;padding:5vh 22px;margin:auto}header,nav,.controls,.choices,.pair{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:clamp(26px,5vw,42px);letter-spacing:-.04em;margin:0}small,#note,#tally{color:#465753}button,select{font:inherit;color:inherit;border:1px solid #bccac5;background:#fff;border-radius:12px;padding:6px 13px;cursor:pointer}button[aria-pressed=true],button.primary{background:#234d41;color:white}button:disabled{opacity:.45;cursor:default}button:active:enabled{transform:scale(.97)}button:focus-visible,select:focus-visible{outline:3px solid #747bdf;outline-offset:2px}nav{margin:18px 0}.stage{padding:0 24px;background:#fff;border-radius:18px;min-height:136px;border-top:2px solid #747f77;display:grid;justify-content:center;align-content:start}.stage svg{display:block;width:44px;height:44px}#single svg{width:150px;height:150px}.pair{display:grid;grid-template-columns:1fr 1fr}.pair .stage{min-height:108px}.choices{margin:16px 0}h2{font-size:20px;margin:20px 0 8px}button,select{min-height:38px}p{margin:12px 0}ol{padding-inline-start:24px}[hidden]{display:none!important}footer{margin-top:24px}.controls{margin-top:12px}svg{overflow:hidden}@media(max-width:540px){main{padding:20px 14px}.stage{min-height:96px}}
+#edgeoptions{display:grid;gap:12px}.orientation{display:flex;justify-content:space-around;align-items:center;width:100%;padding:5px 0}.orientation svg{width:44px;height:44px}.orientation span{min-width:2em}
+.stage{overflow:hidden}#single{position:relative}.tools{margin:12px 0}#frameout{min-width:5em;font-variant-numeric:tabular-nums}.tools input[type=range]{max-width:100%;accent-color:#234d41}.tools a{color:#234d41}.stage[data-cue=touch]::after,.stage[data-cue=look]::after{content:"";position:absolute;top:24%;left:calc(50% + 40px);width:12px;height:12px;background:#d98c68;border-radius:50%}#filepick{max-width:100%}#replaystatus{min-height:1.5em}
+</style>
+<main><header><h1>史莱姆动作手册</h1><small id="version"></small></header>
+<nav aria-label="查看方式"><button id="library" aria-pressed="true">动作库</button><button id="blind" aria-pressed="false">原尺寸盲评</button><button id="quizbutton" aria-pressed="false">八组辨识</button><button id="edgetab" aria-pressed="false">贴边眼神</button></nav>
+<section id="browse"><nav id="groups" aria-label="动作分组"></nav><div class="stage" id="single"></div><h2 id="name"></h2><div id="actions" class="choices"></div>
+<p id="trigger"></p><div class="controls"><button id="demo">演示触发</button><button id="replay">重播</button><button id="pause">暂停</button><label>速度 <select id="speed"><option value="1">原速</option><option value="0.5">半速</option></select></label></div>
+<div class="controls tools"><button id="prevframe" aria-label="上一帧">‹</button><input id="seek" type="range" min="0" step="1" aria-label="动作帧"><button id="nextframe" aria-label="下一帧">›</button><output id="frameout"></output><button id="shareframe">复制此帧</button><input id="framelink" aria-label="当前帧相对链接" readonly hidden></div>
+<details class="tools"><summary>离线重播</summary><div class="controls"><input id="filepick" type="file" accept=".json,application/json" aria-label="选择动作重播清单"><button id="sequence" disabled>播放清单</button></div></details><div id="replaystatus" role="status"></div></section>
+<section id="review" hidden><h2 id="trial"></h2><p>以 100% 页面缩放观察两只 44 像素史莱姆。看完后，选出两种动作是否容易分辨。</p><div class="pair"><div class="stage" id="left"></div><div class="stage" id="right"></div></div>
+<div class="controls"><button id="rerun">重播这对</button><button id="distinct" disabled>容易区分</button><button id="confused" disabled>容易混淆</button></div>
+<p id="note" role="status"></p><div id="summary" hidden><h2>本次最易混淆</h2><ol id="results"></ol><button id="again">再评一轮</button></div><footer><span id="tally"></span> <button id="export">导出本次记录</button></footer></section>
+<section id="quiz" hidden><h2 id="quiztitle"></h2><div class="stage" id="sample"></div><p>选择你看到的动作类型。共八题，完成后显示正确数。</p><div class="choices" id="answers"></div><button id="qplay">重播</button><p role="status" id="qstatus"></p></section><section id="edgeview" hidden><h2>哪一组更像同一双眼睛？</h2>
+<div id="edgeoptions"></div><p id="edgeresult" role="status"></p><button id="edgeagain" hidden>再比较一次</button></section></main><script>
+'use strict';
+const book=/*ACTION_PAYLOAD*/,createPlaybackAudit=/*AUDIT_FACTORY*/;
+const groups={idle:'歇息',walk:'挪动',corner:'过角',look:'张望',touch:'触碰',dock:'落地',depart:'出发',return:'回岛'};
+const $=id=>document.getElementById(id),motion=matchMedia('(prefers-reduced-motion: reduce)');
+const profiles=[createPlaybackAudit(),createPlaybackAudit()],votes=[],players=[];
+let edgeVotes=[];
+let group='idle',choice=0,blind=false,runId=0,list=[],turn=0,round=0;
+function initialize(stage){
+ stage.innerHTML='<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#171b1a"/><path fill="none" stroke="#fff" stroke-width="2" opacity=".22" stroke-linecap="round"/><g fill="#f5f5f7"><g><rect x="-9" y="-6" width="5" height="12" rx="2.5"/><rect x="4" y="-6" width="5" height="12" rx="2.5"/></g></g></svg>';
+ const svg=stage.firstElementChild;return {skin:svg.children[0],glint:svg.children[1],face:svg.children[2],eyes:svg.children[2].firstElementChild};
+}
+const targets=['single','left','right','sample'].map(id=>initialize($(id)));
+function paint(target,frame){
+ const [path,x,y,angle,gx,gy,h,glint,correction,lw,lh,rw,rh,anchor]=frame;
+ target.glint.setAttribute('d',glint);target.skin.setAttribute('d',path);
+ target.face.setAttribute('transform','translate('+x+' '+y+') rotate('+angle+')');
+ target.eyes.setAttribute('transform','translate('+gx+' '+gy+') rotate('+correction+')');
+ const baseline=(anchor-.5)*12;
+ for(const [index,width,height] of [[0,lw,lh],[1,rw,rh]]){
+  const cx=index?6.5:-6.5;
+  target.eyes.children[index].setAttribute('transform','translate('+cx+' '+baseline+') scale('+width+' '+height+') translate('+(-cx)+' '+(-baseline)+')');
+ }
+}
+function syncTally(){const total={started:0,primary:0,interrupted:0,finished:0};for(const profile of profiles)for(const row of Object.values(profile.snapshot()))for(const key of Object.keys(total))total[key]+=row[key]||0;$('tally').textContent='开始 '+total.started+' · 主姿 '+total.primary+' · 中断 '+total.interrupted+' · 播完 '+total.finished;}
+function stop(){cancelGuide();runId++;for(const p of players)p.audit?.interrupt();players.length=0;syncTally();}
+function play(entries,speed=1,complete){
+ stop();const id=runId,start=performance.now();
+ for(const [i,e] of entries.entries()){e.audit=blind?profiles[i]:null;e.audit?.start(e.group,e.action.name);players.push(e);}
+ const rate=speed;
+ function step(now){if(id!==runId)return;
+  for(const e of players){const a=e.action,t=Math.min(1,Math.max(0,(now-start)*rate/a.duration));const i=Math.round(t*(a.render.length-1));paint(e.target,a.render[i]);
+   if(!e.hit&&Math.abs(t-a.peak)<=Math.max(.045,18*rate/a.duration)){e.hit=true;e.audit?.primary();}
+   if(t===1&&!e.done){e.done=true;e.audit?.finish();}
+  }
+  if(players.every(e=>e.done)){const allSeen=players.every(e=>e.hit);players.length=0;if(complete)complete(allSeen);if(blind){$('distinct').disabled=$('confused').disabled=!allSeen;$('note').textContent=allSeen?'':'主姿未完整显示，请重播这对。';syncTally();}}
+  else requestAnimationFrame(step);
+ }
+ step(start);
+}
+function button(parent,text,fn,selected){const b=document.createElement('button');b.textContent=text;b.setAttribute('aria-pressed',String(selected));b.onclick=fn;parent.append(b);}
+/*MANUAL_PLAYER*/
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function newRound(){round++;turn=0;list=[];for(const g of Object.keys(groups)){const used=new Set();
+ const candidates=book.pairs.filter(v=>v[0]===g);if(round>1)shuffle(candidates);
+ for(const [,a,b] of candidates){if(used.has(a)||used.has(b))continue;used.add(a);used.add(b);list.push([g,...shuffle([a,b])]);}}
+ shuffle(list);}
+function trial(manual=false){stop();$('distinct').disabled=$('confused').disabled=true;$('note').textContent='';const done=turn>=list.length;$('summary').hidden=!done;$('rerun').disabled=done;
+ if(done){$('trial').textContent='本轮已完成';$('results').replaceChildren();const counts=new Map();
+ for(const vote of votes){const key=[...vote.pair].sort().join(' / ');const x=counts.get(key)||{yes:0,n:0};x.yes+=Number(vote.confused);x.n++;counts.set(key,x);}
+ for(const [key,v] of [...counts].filter(item=>item[1].yes>0).sort((a,b)=>b[1].yes/b[1].n-a[1].yes/a[1].n||b[1].yes-a[1].yes).slice(0,3)){const li=document.createElement('li');li.textContent=key+' · '+v.yes+'/'+v.n+' 次觉得容易混淆';$('results').append(li);}
+ if(!$('results').children.length)$('note').textContent='本次尚未标记混淆对。';return;}
+ const [g,a,b]=list[turn];$('trial').textContent='第 '+round+' 轮 · '+(turn+1)+' / '+list.length+' 对';
+ const entries=[a,b].map((i,k)=>({action:book.data[g][i],group:g,target:targets[k+1]}));
+ entries.forEach(e=>paint(e.target,e.action.render[0]));
+ if(manual||!motion.matches)play(entries);else $('note').textContent='按“重播这对”开始。';
+}
+function mode(next){stop();$('edgeview').hidden=true;$('edgetab').setAttribute('aria-pressed','false');$('quiz').hidden=true;$('quizbutton').setAttribute('aria-pressed','false');blind=next;$('browse').hidden=next;$('review').hidden=!next;$('blind').setAttribute('aria-pressed',String(next));$('library').setAttribute('aria-pressed',String(!next));if(next){if(!round)newRound();trial();}else browse(true);}
+function vote(confused){if($('confused').disabled)return;const [g,a,b]=list[turn];votes.push({round,group:g,pair:[book.data[g][a].name,book.data[g][b].name],confused});turn++;trial();}
+$('version').textContent=book.version+' · 128 个动作';$('library').onclick=()=>mode(false);$('blind').onclick=()=>mode(true);$('replay').onclick=()=>startSingle(0);$('speed').onchange=()=>browse(true);$('rerun').onclick=()=>trial(true);$('again').onclick=()=>{newRound();trial();};$('distinct').onclick=()=>vote(false);$('confused').onclick=()=>vote(true);
+$('export').onclick=()=>{const json=JSON.stringify({version:book.version,votes,groupRecognition:quizVotes,orientation:edgeVotes,playback:profiles.map(p=>p.snapshot())},null,2),url=URL.createObjectURL(new Blob([json],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='史莱姆动作盲评.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+let quizOrder=[],quizVotes=[],canGuess=false;
+function quiz(manual=false){
+ stop();canGuess=false;$('answers').replaceChildren();$('qstatus').textContent='';
+ const index=quizVotes.length;
+ if(index===8){$('quiztitle').textContent='正确 '+quizVotes.filter(x=>x.actual===x.choice).length+' / 8';$('qplay').textContent='再试一次';$('qstatus').textContent=quizVotes.map(x=>groups[x.actual]+' → '+groups[x.choice]).join('　');return;}
+ const key=quizOrder[index],a=book.data[key][0];
+ $('quiztitle').textContent='第 '+(index+1)+' / 8 题';$('qplay').textContent='重播';
+ for(const [g,label] of Object.entries(groups))button($('answers'),label,()=>{if(!canGuess)return;quizVotes.push({actual:key,choice:g});quiz();},false);
+ const enable=ok=>{canGuess=ok;for(const b of $('answers').children)b.disabled=!ok;if(!ok)$('qstatus').textContent='请重播后作答。';};
+ enable(false);paint(targets[3],a.render[0]);
+ if(manual||!motion.matches){$('qstatus').textContent='';play([{group:key,action:a,target:targets[3]}],1,enable);}
+}
+$('quizbutton').onclick=()=>{stop();$('edgeview').hidden=true;$('edgetab').setAttribute('aria-pressed','false');blind=false;$('review').hidden=$('browse').hidden=true;$('quiz').hidden=false;for(const id of ['library','blind','quizbutton'])$(id).setAttribute('aria-pressed',String(id==='quizbutton'));if(!quizOrder.length)quizOrder=shuffle(Object.keys(groups));quiz();};
+$('qplay').onclick=()=>{if(quizVotes.length===8){quizOrder=shuffle(Object.keys(groups));quizVotes=[];}quiz(true);};
+function compareEdges(){
+ stop();blind=false;
+ for(const id of ['review','browse','quiz'])$(id).hidden=true;
+ $('edgeview').hidden=false;$('edgeagain').hidden=true;$('edgeresult').textContent='';
+ const row=$('edgeoptions');row.replaceChildren();
+ for(const id of ['library','blind','quizbutton','edgetab'])$(id).setAttribute('aria-pressed',String(id==='edgetab'));
+ const variants=shuffle([.5,1,1.5]);
+ for(const [i,factor] of variants.entries()){
+  const b=document.createElement('button');b.className='orientation';
+  const label=document.createElement('span');label.textContent=String.fromCharCode(65+i);b.append(label);
+  for(const frame of book.edges){const slot=document.createElement('span');b.append(slot);
+   const f=[...frame];f[8]=(f[3]+f[8])*(2-factor)-f[3];paint(initialize(slot),f);}
+  b.onclick=()=>{edgeVotes.push({options:[...variants],selected:factor});
+   for(const other of row.children)other.disabled=true;
+   b.setAttribute('aria-pressed','true');$('edgeagain').hidden=false;
+   $('edgeresult').textContent=label.textContent+' · '+(factor===1?'当前版本':factor<1?'较少回正':'较多回正');};
+  row.append(b);
+ }
+}
+$('edgetab').onclick=$('edgeagain').onclick=compareEdges;
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();if(blind){$('note').textContent='播放已中断，请重播这对。';$('distinct').disabled=$('confused').disabled=true;}}});motion.addEventListener('change',()=>{if(!$('edgeview').hidden)return;if(!$('quiz').hidden)quiz();else if(blind)trial();else browse(false);});openAnchor();
+</script></html>

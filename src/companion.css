@@ -1,0 +1,47 @@
+*{box-sizing:border-box}
+html,body,button,svg{margin:0;width:100%;height:100%;overflow:hidden}
+button{display:block;background:none;border:0;padding:0;cursor:grab;touch-action:none;user-select:none}
+button:active{cursor:grabbing}
+button:focus{outline:none}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#wall-cap,#skin{fill:var(--pet-fill,var(--palette-000));stroke:var(--pet-stroke,none);stroke-width:var(--pet-stroke-width,0);stroke-linejoin:round}
+#focus-rim,#focus-line{visibility:hidden;pointer-events:none;--pet-fill:none}
+#focus-rim{--pet-stroke:var(--palette-000);--pet-stroke-width:5}
+#focus-line{--pet-stroke:var(--palette-f5f5f7);--pet-stroke-width:2.3}
+button:is([data-key-focus],:focus-visible:not([data-pointer-input])) :is(#focus-rim,#focus-line){visibility:visible}
+@media(forced-colors:active){
+ #pet{forced-color-adjust:none;background:transparent;--pet-fill:Canvas}
+ #pet #eyes{fill:CanvasText}
+ #focus-rim{--pet-stroke:Canvas}
+ #focus-line{--pet-stroke:CanvasText}
+}
+#glint{fill:none;stroke:var(--palette-fff);stroke-width:1.8;opacity:calc(.17 + .16 * var(--growth,0));stroke-linecap:round}
+#surface{transform-origin:0 0}
+#mass{transform-origin:32px 0}
+#eyes{fill:var(--palette-f5f5f7)}
+#eyes rect,#affection{transform-box:fill-box;transform-origin:center var(--lid-anchor,50%)}
+button[data-stroking]:not([data-held]) #affection{scale:1 var(--stroke-openness,1)}
+button[data-held] #eyes rect{scale:1 var(--pen-eye-height,.86)}
+button[data-eye-cue="press"] #eyes rect{transform:scale(1.12,.67)}
+button[data-eye-cue="wall"] #eye-left{transform:scale(.91,1.12)}
+button[data-eye-cue="wall"] #eye-right{transform:scale(1.1,.67)}
+button[data-eye-cue="land"] #eyes rect{transform:scale(1.14,.45);transform-origin:center 25%}
+.theme-transition #wall-cap,.theme-transition #skin,.theme-transition #eyes{transition:fill var(--appearance-fade)}
+.theme-transition #glint{transition:stroke var(--appearance-fade)}
+@media(prefers-reduced-motion:no-preference){#tracking{transition:transform 90ms ease-out}}
+
+
+@media(prefers-reduced-motion:no-preference){button[data-carried][data-gaze-rest] #gaze{transition:transform 48ms ease-out}}
+button[data-file-drop] #glint{opacity:.72}
+
+#skin{transform-box:fill-box}
+@media(prefers-reduced-motion:reduce){#skin{transform:none!important}}
+
+@media(prefers-reduced-motion:no-preference){
+ #social-shell{transform:rotate(var(--wall-angle,0deg)) skewX(var(--social-lean,0deg)) rotate(calc(-1 * var(--wall-angle,0deg)));transition:transform 135ms ease-out}
+}
+@media(prefers-reduced-motion:reduce){
+ #pet[data-held] #glint{opacity:.55}
+}
+
+#parcel-mark{display:none;color:var(--pet-eye,var(--palette-fff));cursor:pointer}#pet[data-parcel] #parcel-mark{display:inline}

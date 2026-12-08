@@ -1,0 +1,12 @@
+#focus-edit-dialog{overflow:auto;overscroll-behavior:contain;max-height:min(80dvh,420px);font-size:13px}
+#focus-edit-dialog header,.focus-edit-form label,.fx-row{display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:0}
+.focus-edit-form,.focus-edit-form details>div{display:grid;gap:6px;min-width:0}
+.focus-edit-form header button{margin-left:auto}
+.focus-edit-form :is(input,select,button),#week-focus-variance button{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:3px 8px;min-width:0}
+.focus-edit-form label :is(select,input){width:66%;box-sizing:border-box}
+.focus-edit-form :is(small,summary),#week-focus-variance small{color:var(--muted)}
+.focus-edit-form summary,#week-focus-variance summary{cursor:pointer;padding:3px}
+#week-focus-variance details{margin-left:9px}
+#week-focus-variance :is(small,button){display:block}
+#focus-edit-open{max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:1}
+#focus-edit-open[hidden]{display:none}

@@ -1,0 +1,26 @@
+node_modules/
+dist/
+out/
+coverage/
+outputs/
+分享包/
+electron/*/bin/
+*.exe
+*.blockmap
+*.zip
+*.log
+*.tmp
+*.sqlite*
+*.db
+*.jsonl
+*.lnk
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+auth.json
+userData/
+Local Storage/
+.DS_Store
+Thumbs.db
