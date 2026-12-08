@@ -14,6 +14,8 @@ async function relayCall(op,p){
  return reply;
 }
 contextBridge.exposeInMainWorld('islandDesktop', Object.freeze({
+  systemRegion: globalThis.process?.argv?.find(value=>value.startsWith('--desklet-region='))?.slice('--desklet-region='.length),
+  setMenuLanguage: language => ipcRenderer.send('island:menu-language',language),
   focusIdle:()=>ipcRenderer.invoke('island:focus-idle'),
   relay:Object.freeze({...Object.fromEntries(['list','begin','update','save','resume','claim','status','finish','cancel','discard'].map(op=>[op,p=>relayCall(op,p)])),onChange:cb=>subscribe('island:relay-life',cb)}),
   music: Object.freeze({

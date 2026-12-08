@@ -1,8 +1,9 @@
+import { uiText } from './locale.mjs';
 import {petTimings,petRecallLabels} from './companion-timings.mjs';
 
 const edges = ['top','right','bottom','left'];
 const sides = {top:'上',right:'右',bottom:'下',left:'左'};
-const labels = {petRecallTarget:'点击史莱姆打开',petFocusQuiet:'专注时保持安静',mode:'显示模式',edges:'本机巡视边',workOnly:'仅在工作时段巡视',returnOnFold:'收起后回到史莱姆',petLongPress:'长按操作',petClickPlace:'点击放置',petThrowAssist:'抛掷辅助',petHoverOpen:'悬停展开',petHoverDelay:'悬停等待',petHoldDelay:'长按等待'};
+const labels = {petRecallTarget:uiText('点击史莱姆打开'),petFocusQuiet:uiText('专注时保持安静'),mode:uiText('显示模式'),edges:uiText('本机巡视边'),workOnly:uiText('仅在工作时段巡视'),returnOnFold:uiText('收起后回到史莱姆'),petLongPress:uiText('长按操作'),petClickPlace:uiText('点击放置'),petThrowAssist:uiText('抛掷辅助'),petHoverOpen:uiText('悬停展开'),petHoverDelay:uiText('悬停等待'),petHoldDelay:uiText('长按等待')};
 const gestureDefaults = {petFocusQuiet:true,petRecallTarget:'assistant',petLongPress:false,petClickPlace:false,petThrowAssist:false,...petTimings()};
 const defaults = {mode:'top',edges,workOnly:false,returnOnFold:false,...gestureDefaults};
 
@@ -57,7 +58,7 @@ export function mountPetTransfer({host,desktop,settings,refresh,toast}) {
   const button=(name,fn)=>{
     const b=el('button',name);b.type='button';b.className='ow-button';
     b.addEventListener('click',async()=>{if(busy)return;busy=true;
-      try{await fn(b);}catch(e){toast(e?.message||'操作未完成');}finally{busy=false;}});
+      try{await fn(b);}catch(e){toast(e?.message||uiText('操作未完成'));}finally{busy=false;}});
     return b;
   };
   function close(){session++;preview.replaceChildren();preview.hidden=true;lastFocus?.focus({preventScroll:true});}
@@ -67,7 +68,7 @@ export function mountPetTransfer({host,desktop,settings,refresh,toast}) {
     const before=petPreferences(native,settings());
     lastFocus=opener;preview.hidden=false;preview.replaceChildren();
     const selected={mode:true,edges:false,other:true};
-    const title=el('strong',kind==='reset'?'恢复桌宠默认设置':'导入桌宠偏好');
+    const title=el('strong',kind==='reset'?uiText('恢复桌宠默认设置'):uiText('导入桌宠偏好'));
     preview.append(title);
     const fields=el('div');fields.className='ow-backup-scopes';
     if(kind==='import')for(const [key,label] of [['mode','显示模式'],['edges','本机巡视边'],['other','时段、手势与办公']]){
@@ -76,9 +77,9 @@ export function mountPetTransfer({host,desktop,settings,refresh,toast}) {
     }
     const diff=el('ul'),controls=el('div');controls.className='ow-toolbar';
     const values=()=>Object.fromEntries(Object.entries(source).filter(([k])=>kind==='reset'||selected[k==='mode'||k==='edges'?k:'other']));
-    const confirm=button(kind==='reset'?'确认恢复':'应用所选',async()=>{
+    const confirm=button(kind==='reset'?uiText('确认恢复'):uiText('应用所选'),async()=>{
       const data=values(),now=petPreferences(await desktop.petPreference('get'),settings());
-      if(petChanges(now,before).length){await review(kind,source,opener);toast('偏好有变化，请重新确认');return;}
+      if(petChanges(now,before).length){await review(kind,source,opener);toast(uiText('偏好有变化，请重新确认'));return;}
       if(kind==='reset')await desktop.petPreference('reset');
       else{
         const patch=Object.fromEntries(Object.entries(data).filter(([k])=>['mode','edges','workOnly','returnOnFold'].includes(k)));
@@ -86,27 +87,27 @@ export function mountPetTransfer({host,desktop,settings,refresh,toast}) {
       }
       const local=settings();
       for(const key of Object.keys(gestureDefaults))if(key in data)local[key]=data[key];
-      const stored=refresh();close();if(stored!==false)toast(kind==='reset'?'已恢复桌宠默认设置':'已应用桌宠偏好');
+      const stored=refresh();close();if(stored!==false)toast(kind==='reset'?uiText('已恢复桌宠默认设置'):uiText('已应用桌宠偏好'));
     });
     function update(){
       diff.replaceChildren();const data=values(),changes=petChanges(before,data);
       for(const k of changes)diff.append(el('li',labels[k]+'　'+describe(k,before[k])+' → '+describe(k,data[k])));
-      if(!changes.length)diff.append(el('li','当前设置已一致'));
+      if(!changes.length)diff.append(el('li',uiText('当前设置已一致')));
       confirm.disabled=!changes.length&&!(kind==='reset'&&native.temporary);
     }
-    controls.append(button('取消',close),confirm);preview.append(fields,diff,controls);update();
+    controls.append(button(uiText('取消'),close),confirm);preview.append(fields,diff,controls);update();
     preview.querySelector('input,button')?.focus({preventScroll:true});
   }
-  const save=button('导出偏好',async()=>{
+  const save=button(uiText('导出偏好'),async()=>{
     const data=encodePetPreferences(await desktop.petPreference('get'),settings());
     const url=view.URL.createObjectURL(new view.Blob([data],{type:'application/json'}));
     const link=el('a');link.href=url;link.download='灵动岛-桌宠偏好.json';host.append(link);
     try{link.click();}finally{link.remove();view.setTimeout(()=>view.URL.revokeObjectURL(url),1000);}
   });
-  const open=button('导入偏好',()=>{picker.value='';picker.click();});
+  const open=button(uiText('导入偏好'),()=>{picker.value='';picker.click();});
   picker.addEventListener('change',async()=>{const file=picker.files[0];if(!file||busy)return;busy=true;
     try{if(file.size>16384)throw Error('文件过大，请选择桌宠偏好文件');await review('import',decodePetPreferences(await file.text()),open);}
     catch(e){toast(e.message);}finally{busy=false;}});
-  bar.append(save,open,button('恢复默认',b=>review('reset',defaults,b)));
+  bar.append(save,open,button(uiText('恢复默认'),b=>review('reset',defaults,b)));
   host.append(bar,picker,preview);
 }

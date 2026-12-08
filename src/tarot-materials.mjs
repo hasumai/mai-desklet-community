@@ -1,3 +1,4 @@
+import { uiText } from './locale.mjs';
 // The reading owns its selected files; the attachment library never receives them.
 const MB=1024*1024,previewLimit=16000;
 const formats={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',txt:'text/plain',md:'text/markdown',csv:'text/csv'};
@@ -6,7 +7,7 @@ export function createTarotMaterials(document,changed){
  const area=make('div'),line=make('div'),picker=make('input'),add=make('button'),list=make('div'),status=make('small'),preview=make('div');
  area.className='tarot-materials';line.className='tarot-question-line';list.className='tarot-file-list';preview.className='tarot-file-preview';
  picker.type='file';picker.multiple=true;picker.hidden=true;picker.accept=Object.keys(formats).map(ext=>'.'+ext).join(',');
- add.type='button';add.className='ow-button tarot-attach';add.setAttribute('aria-label','添加图片或附件');add.title='添加图片或附件 · 支持 PNG、JPG、WebP、TXT、MD、CSV，可拖入或粘贴图片';
+ add.type='button';add.className='ow-button tarot-attach';add.setAttribute('aria-label',uiText('添加图片或附件'));add.title=uiText('添加图片或附件 · 支持 PNG、JPG、WebP、TXT、MD、CSV，可拖入或粘贴图片');
  add.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 7-7a2 2 0 0 0-3-3l-8 8a4 4 0 0 0 6 6l9-9"/></svg>';
  add.onclick=()=>picker.click();status.setAttribute('role','status');status.className='ow-muted';line.append(add,picker);area.append(line,list,preview,status);
  const details=make('details');
@@ -16,8 +17,8 @@ export function createTarotMaterials(document,changed){
  function showReceipt(added,issues){
   clearReceipt();if(!issues.length)return;
   const summary=make('summary'),reasons=make('ul');
-  status.textContent='已添加 '+added+' 个，未添加 '+issues.length+' 个';
-  summary.textContent='查看原因';
+  status.textContent=uiText('已添加 ')+added+uiText(' 个，未添加 ')+issues.length+uiText(' 个');
+  summary.textContent=uiText('查看原因');
   for(const {name,reason} of issues){const row=make('li');row.textContent=name+' · '+reason;reasons.append(row);}
   details.append(summary,reasons);details.hidden=false;
  }
@@ -29,8 +30,8 @@ export function createTarotMaterials(document,changed){
   function display(full){
    pre.textContent=full?value:excerpt;pre.scrollTop=0;
    toggle.setAttribute('aria-expanded',String(full));
-   toggle.textContent=full?'收起全文':'展开全文';
-   range.textContent=(full?'全文 '+chars.length:'前 '+previewLimit+' / '+chars.length)+' 字';
+   toggle.textContent=full?uiText('收起全文'):uiText('展开全文');
+   range.textContent=(full?uiText('全文 ')+chars.length:uiText('前 ')+previewLimit+' / '+chars.length)+uiText(' 字');
   }
   const range=make('small');range.className='ow-muted';
   toggle.onclick=()=>display(toggle.getAttribute('aria-expanded')!=='true');
@@ -41,16 +42,16 @@ export function createTarotMaterials(document,changed){
   list.replaceChildren();
   for(const item of entries){
    const chip=make('span'),open=make('button'),remove=make('button');open.type=remove.type='button';
-   open.textContent=item.file.name;open.title='预览 '+item.file.name;open.onclick=async()=>{
+   open.textContent=item.file.name;open.title=uiText('预览 ')+item.file.name;open.onclick=async()=>{
     if(shown===item){closePreview();return;}closePreview();shown=item;
     if(item.type.startsWith('image/')){const img=make('img');img.alt=item.file.name;img.src=item.url;preview.append(img);}
     else{
      const version=previewVersion;
      try{const value=await item.file.text();if(previewVersion===version)showText(value);}
-     catch{if(previewVersion===version)preview.textContent='预览失败，请重新打开附件';}
+     catch{if(previewVersion===version)preview.textContent=uiText('预览失败，请重新打开附件');}
     }
    };
-   remove.textContent='×';remove.title='移除 '+item.file.name;remove.setAttribute('aria-label',remove.title);
+   remove.textContent='×';remove.title=uiText('移除 ')+item.file.name;remove.setAttribute('aria-label',remove.title);
    remove.onclick=()=>{
     const index=entries.indexOf(item);if(index<0)return;
     if(shown===item)closePreview();entries.splice(index,1);

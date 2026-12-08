@@ -1,3 +1,4 @@
+import { uiText } from './locale.mjs';
 const relay=window.islandDesktop?.relay;
 if(relay){
  const shelf=window.islandDesktop.shelf,button=document.getElementById('recover-delivery'),dialog=document.getElementById('relay-recovery');
@@ -19,17 +20,17 @@ if(relay){
   button.hidden=!waiting||result.locked;
   void shelf?.setParcelHint?.('recovery',button.hidden?'':'待取递交')?.catch(()=>{});
   if(result.locked||(!show&&!dialog.open))return;
-  items.replaceChildren();info.textContent=pending.length?'':'没有待取的递交';
+  items.replaceChildren();info.textContent=pending.length?'':uiText('没有待取的递交');
   for(const row of pending){
    const box=document.createElement('section'),heading=document.createElement('strong'),controls=document.createElement('div');
-   controls.className='quick-task-footer';heading.textContent=(reasons[row.reason]||'待取递交')+' · '+row.count+' 个文件';
+   controls.className='quick-task-footer';heading.textContent=(reasons[row.reason]||uiText('待取递交'))+' · '+row.count+uiText(' 个文件');
    const monitor=document.createElement('select');
-   monitor.setAttribute('aria-label','接收显示器');
+   monitor.setAttribute('aria-label',uiText('接收显示器'));
    for(const display of result.displays){const option=new Option(display.label,String(display.id));option.selected=display.id===row.displayId;monitor.add(option);}
    if(row.reason==='display'||result.displays.length>1)box.append(heading,monitor);else box.append(heading);
-   const resume=document.createElement('button');resume.type='button';resume.className='primary';resume.textContent='继续选择';resume.disabled=!result.displays.length;
+   const resume=document.createElement('button');resume.type='button';resume.className='primary';resume.textContent=uiText('继续选择');resume.disabled=!result.displays.length;
    resume.onclick=async()=>{
-    if(window.islandOfficeNavigationBusy?.()){info.textContent='请先结束当前操作';return;}
+    if(window.islandOfficeNavigationBusy?.()){info.textContent=uiText('请先结束当前操作');return;}
     resume.disabled=true;
     try{
      const r=await relay.resume({id:row.id,displayId:Number(monitor.value)});
@@ -39,15 +40,15 @@ if(relay){
      dialog.close();button.hidden=true;
      window.dispatchEvent(new CustomEvent('island-relay-resume',{detail:{id:r.id,files,targetIds:r.targetIds,selected:r.selected}}));
      await refresh();
-    }catch{info.textContent='恢复失败，请重试';}finally{resume.disabled=false;}
+    }catch{info.textContent=uiText('恢复失败，请重试');}finally{resume.disabled=false;}
    };
-   const discard=document.createElement('button');discard.type='button';discard.textContent='放弃';
+   const discard=document.createElement('button');discard.type='button';discard.textContent=uiText('放弃');
    discard.onclick=async()=>{const r=await relay.discard({id:row.id});if(r.ok)await refresh();else info.textContent=r.error;};
    controls.append(discard,resume);box.append(controls);items.append(box);
   }
   if(show&&!dialog.open)dialog.showModal();
  }
- const notify=show=>void refresh(show).catch(()=>{if(dialog.open)info.textContent='暂时无法读取递交';});
+ const notify=show=>void refresh(show).catch(()=>{if(dialog.open)info.textContent=uiText('暂时无法读取递交');});
  button.onclick=()=>notify(true);window.addEventListener('island-recover-delivery',()=>notify(true));
  relay.onChange(event=>{if(event.kind==='session')session(event.locked);notify(false);});
  notify(false);

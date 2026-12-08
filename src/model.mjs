@@ -1,3 +1,5 @@
+import { internationalPrefix } from './quick-date.mjs';
+import { uiText, firstWeekday, regionLocale } from './locale.mjs';
 import {normalizeWrap,changeWrap} from './work-wrap-model.mjs';
 import {meetingAction,activeWait} from './meeting-inbox-model.mjs';
 export {activeWait} from './meeting-inbox-model.mjs';
@@ -40,7 +42,7 @@ function dayBounds(key) {
 }
 export const PET_RECALL_TARGETS=Object.freeze(Object.keys(petRecallLabels));
 export function initialState(now = Date.now()) {
-  return { version: STATE_VERSION, workWrap:normalizeWrap(), taskRelay:normalizeRelay(), deliveryReceipts:[], setup:{version:1,status:'pending'},profile:{nickname:''}, settings: { focus: 25, rest: 5, cup: 250, goal: 2000, interval: 45, notifications: false, theme: 'classic', petFocusQuiet:true, petRecallTarget:'assistant', petLongPress:false, petClickPlace:false, petThrowAssist:false, ...petTimings() },
+  return { version: STATE_VERSION, workWrap:normalizeWrap(), taskRelay:normalizeRelay(), deliveryReceipts:[], setup:{version:1,status:'pending'},profile:{nickname:''}, settings: { weekStart:'system', timeFormat:'system', waterUnit:'ml', focus: 25, rest: 5, cup: 250, goal: 2000, interval: 45, notifications: false, theme: 'classic', petFocusQuiet:true, petRecallTarget:'assistant', petLongPress:false, petClickPlace:false, petThrowAssist:false, ...petTimings() },
     focus: { mode: 'focus', running: false, remaining: 25 * 60, remainingMs: 25 * 60000, endAt: null, sessions: 0 },
     water: { history:{}, date: dateKey(now), amount: 0, enabled: false, workOnly: false, nextAt: null }, projects: [], office: {pins:[...DEFAULT_PRIMARY],aiEnabled:false,quietUntil:0},
     todos: [], dailyTemplates: [], ignoredRecurringSuggestions: [],
@@ -127,6 +129,9 @@ export function normalizeState(raw, now = Date.now()) {
   for (const [key, lo, hi] of [['focus', 1, 180], ['rest', 1, 60], ['cup', 50, 1000], ['goal', 250, 10000], ['interval', 1, 240]]) {
     state.settings[key] = int(s[key], state.settings[key], lo, hi);
   }
+  if (['monday','sunday'].includes(s.weekStart)) state.settings.weekStart=s.weekStart;
+  if (['12h','24h'].includes(s.timeFormat)) state.settings.timeFormat=s.timeFormat;
+  if (s.waterUnit==='oz') state.settings.waterUnit='oz';
   state.settings.notifications = s.notifications === true;
   state.settings.theme = ['classic','paper','graphite'].includes(s.theme)?s.theme:'classic';
   for(const key of ['petLongPress','petClickPlace','petThrowAssist'])state.settings[key]=s[key]===true;
@@ -408,6 +413,13 @@ export function assignFocusTask(state, id, now = Date.now(), { interrupt = false
 export function parseQuickTask(input, now=Date.now()){
   const original=String(input||'').trim(), base=new Date(now);
   let tail=original, day=new Date(base.getFullYear(),base.getMonth(),base.getDate(),12);
+  // The original Chinese parser also handles ISO dates and delimiters without spaces.
+  const foreign = original.startsWith('今日') && !/^今日\s*(?:午[前後]|\d{1,2}時)/u.test(original) ? null : internationalPrefix(original, base);
+  if (foreign?.invalid) return {text:original,dueDate:dateKey(base),dueTime:''};
+  if (foreign) {
+    day.setDate(day.getDate()+foreign.offset);
+    return {text:foreign.tail,dueDate:dateKey(day),dueTime:foreign.dueTime};
+  }
   const date=tail.match(/^(今天|今日|明天|后天|下周[一二三四五六日天]|周[一二三四五六日天]|\d{4}-\d{2}-\d{2})/);
   if(date){
     const token=date[0];tail=tail.slice(token.length).trimStart();
@@ -593,7 +605,7 @@ export function todayDashboard(state, now = Date.now()) {
       const startedAt = Math.max(segment.startedAt, bounds[0]);
       const endedAt = Math.min(segment.endedAt ?? Math.min(now, state.focus.endAt ?? now), bounds[1]);
       if (endedAt <= startedAt) continue;
-      timeline.push({ kind: 'focus', startedAt, endedAt, title: session.taskTitle || '自由专注', status: session.status, partial: session.partial });
+      timeline.push({ kind: 'focus', startedAt, endedAt, title: session.taskTitle || uiText('自由专注'), status: session.status, partial: session.partial });
     }
   }
   timeline.sort((a, b) => b.startedAt - a.startedAt || b.endedAt - a.endedAt);
@@ -752,8 +764,8 @@ export function formatBytes(bytes) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
-export function monthDays(year, month) {
-  const start = (new Date(year, month, 1).getDay() + 6) % 7;
+export function monthDays(year, month, startDay = 1) {
+  const start = (new Date(year, month, 1).getDay() - startDay + 7) % 7;
   const count = new Date(year, month + 1, 0).getDate();
   const length = Math.ceil((start + count) / 7) * 7;
   return Array.from({ length }, (_, index) => index >= start && index < start + count ? index - start + 1 : null);
@@ -812,9 +824,9 @@ export function unqueueTask(state,id) {
 }
 
 export function weeklyReview(state, anchor = Date.now()) {
-  const monday = new Date(anchor); monday.setHours(0,0,0,0);
-  monday.setDate(monday.getDate() - (monday.getDay()+6)%7);
-  const days = Array.from({length:7},(_,i)=>{const d=new Date(monday);d.setDate(d.getDate()+i);return {date:dateKey(d),tasks:[]};});
+  const start = new Date(anchor); start.setHours(0,0,0,0);
+  start.setDate(start.getDate() - (start.getDay()-firstWeekday(state.settings?.weekStart)+7)%7);
+  const days = Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);return {date:dateKey(d),tasks:[]};});
   // Use effective completion snapshots, retaining titles even after task deletion.
   const effective = new Map();
   for(const r of state.taskCompletions) {
@@ -847,13 +859,14 @@ export function weeklyReview(state, anchor = Date.now()) {
     unknownDates:state.todos.filter(t=>t.done&&!effective.has(t.id)).length};
 }
 export function weeklyReviewText(review) {
-  const lines=[`每周完成任务总结｜${review.start} — ${review.end}`,`完成 ${review.count} 项任务，分布在 ${review.activeDays} 天。`,''];
-  const weekdays=['周一','周二','周三','周四','周五','周六','周日'];
-  review.days.forEach((day,i)=>{if(!day.tasks.length)return;lines.push(`${day.date} ${weekdays[i]} · ${day.tasks.length} 项`);for(const task of day.tasks)lines.push(`- ${task.title.replace(/[\r\n]+/g,' ')}${task.completedAt===null?'（具体时间未记录）':''}`);lines.push('');});
-  for(const day of review.days)if(day.focus?.length)lines.push(day.date+' 专注用时',...day.focus.flatMap(t=>['- '+t.title+' · '+(t.elapsedMs<60000?Math.floor(t.elapsedMs/1000)+' 秒':Math.round(t.elapsedMs/60000)+' 分钟'),...(t.reflections||[]).map(note=>'  '+note.replace(/\n/g,'\n  '))]),'');
-  if(!review.count)lines.push('本周暂无有完成日期的任务记录。','');
-  lines.push('统计口径：周一至周日，按本机完成日期；已撤销的完成记录不计入。');
-  if(review.unknownDates)lines.push(`另有 ${review.unknownDates} 项历史已完成任务缺少可确认的完成日期，未计入周统计。`);
+  const date=key=>new Date(key+'T12:00:00').toLocaleDateString(regionLocale());
+  const lines=[uiText('每周完成任务总结｜{0} — {1}',date(review.start),date(review.end)),uiText('完成 {0} 项任务，分布在 {1} 天。',review.count,review.activeDays),''];
+  const weekdays=['周日','周一','周二','周三','周四','周五','周六'];
+  review.days.forEach((day,i)=>{if(!day.tasks.length)return;lines.push(uiText('{0} {1} · {2} 项',date(day.date),uiText(weekdays[new Date(day.date+'T12:00:00').getDay()]),day.tasks.length));for(const task of day.tasks)lines.push(`- ${task.title.replace(/[\r\n]+/g,' ')}${task.completedAt===null?uiText('（具体时间未记录）'):''}`);lines.push('');});
+  for(const day of review.days)if(day.focus?.length)lines.push(day.date+' '+uiText('专注用时'),...day.focus.flatMap(t=>['- '+t.title+' · '+(t.elapsedMs<60000?Math.floor(t.elapsedMs/1000)+uiText(' 秒'):Math.round(t.elapsedMs/60000)+uiText(' 分钟')),...(t.reflections||[]).map(note=>'  '+note.replace(/\n/g,'\n  '))]),'');
+  if(!review.count)lines.push(uiText('本周暂无有完成日期的任务记录。'),'');
+  lines.push(uiText('统计口径：按本机完成日期统计，已撤销的完成记录不计入。'));
+  if(review.unknownDates)lines.push(uiText('另有 {0} 项历史已完成任务缺少可确认的完成日期，未计入周统计。',review.unknownDates));
   return lines.join('\n');
 }
 // Weekly schedule plus date overrides in Beijing time; scheduled hours, not attendance.

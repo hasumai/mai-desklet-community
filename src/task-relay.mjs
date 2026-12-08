@@ -1,3 +1,4 @@
+import { uiText } from './locale.mjs';
 import {dateKey,dailySummary,todosForDate,lastFocusRound} from './model.mjs';
 import {minuteLabel} from './agenda-model.mjs';
 import {nextGap,readyPin,relayTask} from './task-relay-model.mjs';
@@ -38,11 +39,11 @@ function show(key,detail={}){
  if(key==='mark'){act('relay-mark');sync();return;}
  if(key==='resume-marker'&&pendingSteps)key='receive-step';
  if(key==='resume-marker')key=({'接回专注':'resume','取回续做节点':'take','已留续做节点':'take','会后补写':'marks','补记专注结果':'reflect'})[signalLabel(s)]||'menu';
- title.textContent=key==='receive-step'?'取回步骤':label(key)||label('menu');body.replaceChildren();foot.textContent='';
+ title.textContent=key==='receive-step'?uiText('取回步骤'):label(key)||label('menu');body.replaceChildren();foot.textContent='';
  if(!dialog.open){core.reveal?.();dialog.showModal();}
  const add=(name,fn)=>body.append(button(name,()=>{if(ticket===revision&&dialog.open)fn();}));
  const done=text=>{dismiss();core.toast(text);sync();};
- const selectTask=()=>{const picker=el('select'),projects=new Map(s.projects.map(p=>[p.id,p]));picker.setAttribute('aria-label','目标任务');for(const task of s.todos){
+ const selectTask=()=>{const picker=el('select'),projects=new Map(s.projects.map(p=>[p.id,p]));picker.setAttribute('aria-label',uiText('目标任务'));for(const task of s.todos){
   const p=projects.get(task.projectId);if(task.done||p?.archived||(task.projectId&&!p))continue;const o=el('option',(p?p.name+' › ':'')+task.text);o.value=task.id;picker.append(o);
  }body.append(picker);return picker;};
  const field=(value,name,limit)=>{const n=el('textarea');n.setAttribute('aria-label',name);n.placeholder=name;n.maxLength=limit;n.value=value||'';body.append(n);return n;};
@@ -52,21 +53,21 @@ function show(key,detail={}){
   if(pendingSteps)add('继续取回步骤',()=>show('receive-step'));
   for(const k of ['gap','steps','marks','pin','take','pause','resume','reflect','review'])add(label(k),()=>show(k));
  }else if(key==='text'){
-  const text=field(detail.text?.slice(0,2000),'选中的文字',2000);
-  if(detail.text?.length>2000)foot.textContent='选文超过 2000 字，已预览前 2000 字，可编辑后确认';
+  const text=field(detail.text?.slice(0,2000),uiText('选中的文字'),2000);
+  if(detail.text?.length>2000)foot.textContent=uiText('选文超过 2000 字，已预览前 2000 字，可编辑后确认');
   add('记为待办',()=>{const value=text.value.trim();if(!value)throw Error('请输入内容');act('task',{text:value.slice(0,140),notes:value});done('已记下待办');});
  }else if(key==='pause'||key==='resume'){
   const m=data.pause,active=s.activeFocus;
   if(key==='pause'&&active?.taskId){body.append(el('strong',active.taskTitle));add('暂停并标记',()=>{act('relay-pause',{session:active.id});done('已留回归标记');});}
-  else if(key==='resume'&&m){body.append(el('strong',s.todos.find(t=>t.id===m.task)?.text||'原任务已移除'));add('接回专注',()=>{act('relay-resume',{session:m.session});dismiss();core.page('focus');sync();});}
-  else body.append(el('small',key==='pause'?'当前没有关联任务的专注':'没有待接回的专注'));
+  else if(key==='resume'&&m){body.append(el('strong',s.todos.find(t=>t.id===m.task)?.text||uiText('原任务已移除')));add('接回专注',()=>{act('relay-resume',{session:m.session});dismiss();core.page('focus');sync();});}
+  else body.append(el('small',key==='pause'?uiText('当前没有关联任务的专注'):uiText('没有待接回的专注')));
  }else if(key==='gap'){
   const picker=selectTask(),preview=el('output');body.append(preview);
-  let proposal=null;function refresh(){proposal=nextGap(core.snapshot(),picker.value);preview.textContent=proposal?proposal.date+'　'+minuteLabel(proposal.start)+'–'+minuteLabel(proposal.end):'没有合适的工作时段';}
+  let proposal=null;function refresh(){proposal=nextGap(core.snapshot(),picker.value);preview.textContent=proposal?proposal.date+'　'+minuteLabel(proposal.start)+'–'+minuteLabel(proposal.end):uiText('没有合适的工作时段');}
   picker.onchange=refresh;refresh();add('确认安排',()=>{if(!proposal)return;const r=core.action('relay-gap',{id:picker.value,preview:proposal});if(!r.ok){refresh();throw Error(r.error);}done('已排入日程');});
  }else if(key==='steps'){
   const picker=selectTask(),list=el('div');body.append(list);
-  const addStep=()=>{if(list.children.length>=10)return;const row=el('label'),input=el('input');input.maxLength=140;input.placeholder='小步骤';input.setAttribute('aria-label','小步骤');row.append(input,button('移除',()=>row.remove()));list.append(row);input.focus();};
+  const addStep=()=>{if(list.children.length>=10)return;const row=el('label'),input=el('input');input.maxLength=140;input.placeholder=uiText('小步骤');input.setAttribute('aria-label',uiText('小步骤'));row.append(input,button(uiText('移除'),()=>row.remove()));list.append(row);input.focus();};
   picker.onchange=()=>{list.replaceChildren();addStep();};add('＋ 步骤',addStep);addStep();
   add('递回步骤',()=>{const parent=relayTask(s,picker.value);if(!parent)throw Error('请选择任务');
    const items=[...list.querySelectorAll('input')].map(i=>i.value.trim()).filter(Boolean);if(!items.length)throw Error('先写下一个步骤');
@@ -83,19 +84,19 @@ function show(key,detail={}){
   }
   add('接收',()=>advance(true));add('略过',()=>advance(false));add('取消整组',()=>{pendingSteps=null;done('已取消');});
  }else if(key==='marks'){
-  add('记下此刻',()=>{act('relay-mark');show('marks');});for(const m of data.marks||[]){const row=el('div'),input=el('input');input.placeholder='补写待办';input.maxLength=140;input.setAttribute('aria-label','补写待办');row.append(el('small',new Date(m.at).toLocaleString()),input,button('记下',()=>{if(!dialog.open||revision!==ticket)return;act('relay-mark-task',{mark:m.id,text:input.value});show('marks');}),button('移除',()=>{act('relay-forget-mark',{mark:m.id});show('marks');}));body.append(row);}
+  add('记下此刻',()=>{act('relay-mark');show('marks');});for(const m of data.marks||[]){const row=el('div'),input=el('input');input.placeholder=uiText('补写待办');input.maxLength=140;input.setAttribute('aria-label',uiText('补写待办'));row.append(el('small',new Date(m.at).toLocaleString()),input,button(uiText('记下'),()=>{if(!dialog.open||revision!==ticket)return;act('relay-mark-task',{mark:m.id,text:input.value});show('marks');}),button(uiText('移除'),()=>{act('relay-forget-mark',{mark:m.id});show('marks');}));body.append(row);}
  }else if(key==='pin'){
   const picker=selectTask();add('留给下次',()=>{const t=relayTask(s,picker.value);if(!t)throw Error('请选择任务');act('relay-pin',{id:t.id,project:t.projectId});done('已留下续做节点');});
  }else if(key==='take'){
-  const t=data.pin&&relayTask(s,data.pin.id);body.append(el('strong',t&&t.projectId===data.pin.project?t.text:'没有可取回的节点'));if(t&&t.projectId===data.pin.project)add('回到节点',()=>taskDetail(data.pin));
+  const t=data.pin&&relayTask(s,data.pin.id);body.append(el('strong',t&&t.projectId===data.pin.project?t.text:uiText('没有可取回的节点')));if(t&&t.projectId===data.pin.project)add('回到节点',()=>taskDetail(data.pin));
  }else if(key==='reflect'){
-  const r=s.focusRecords.find(r=>r.id===notification)||lastFocusRound(s);if(r){body.append(el('strong',r.taskTitle||'自由专注'));
-   const text=field(r.reflection,'本轮结果',800);add('保存小结',()=>{act('focus-reflection',{id:r.id,expected:r.reflection||'',text:text.value});if(notification===r.id)notification=null;done('已保存本轮小结');});
+  const r=s.focusRecords.find(r=>r.id===notification)||lastFocusRound(s);if(r){body.append(el('strong',r.taskTitle||uiText('自由专注')));
+   const text=field(r.reflection,uiText('本轮结果'),800);add('保存小结',()=>{act('focus-reflection',{id:r.id,expected:r.reflection||'',text:text.value});if(notification===r.id)notification=null;done('已保存本轮小结');});
    add('略过',()=>{if(notification===r.id)notification=null;dismiss();sync();});
-  }else body.append(el('small','还没有专注记录'));
+  }else body.append(el('small',uiText('还没有专注记录')));
  }else if(key==='review'){
-  const date=el('input');date.type='date';date.value=dateKey();date.setAttribute('aria-label','回顾日期');const result=el('div');body.append(date,result);
-  const paint=()=>{if(!date.value)return;const current=core.snapshot(),summary=dailySummary(current,date.value);result.replaceChildren(el('strong',Math.floor(summary.focusMinutes)+' 分钟专注 · '+summary.doneTodosCount+'/'+summary.todosCount+' 待办'));
+  const date=el('input');date.type='date';date.value=dateKey();date.setAttribute('aria-label',uiText('回顾日期'));const result=el('div');body.append(date,result);
+  const paint=()=>{if(!date.value)return;const current=core.snapshot(),summary=dailySummary(current,date.value);result.replaceChildren(el('strong',Math.floor(summary.focusMinutes)+uiText(' 分钟专注 · ')+summary.doneTodosCount+'/'+summary.todosCount+uiText(' 待办')));
    for(const t of todosForDate(current,date.value))result.append(el('p',(t.done?'✓ ':'○ ')+t.text));};date.onchange=paint;paint();
  }
 }

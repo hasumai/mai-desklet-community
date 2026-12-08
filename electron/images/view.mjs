@@ -1,3 +1,4 @@
+import { uiText } from '../../src/locale.mjs';
 import {cleanViewport,wheelViewport,clampPan} from './viewport.mjs';
 const $=id=>document.getElementById(id),api=window.pictureNote,area=$('image-area');let view=null,drag=null,busy=false,timer,saveTimer,frame,space=false,viewport=cleanViewport();
 let imageWidth=0,imageHeight=0;
@@ -5,7 +6,7 @@ let revision=0,viewportFrame,panArmed=false,lastTap=null;
 function message(text){$('feedback').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('feedback').textContent='',2500);}
 function paint(){if(view?.kind==='capture')return;const v=clampPan(viewport,imageWidth,imageHeight,innerWidth,innerHeight);$('picture').style.transform=`translate(${v.x*innerWidth-imageWidth/2}px, ${v.y*innerHeight-imageHeight/2}px) scale(${v.zoom})`;}
 function acceptGeometry(value,version){if(value?.viewport&&version===revision){viewport=cleanViewport(value.viewport);paint();}}
-function persist(){clearTimeout(saveTimer);cancelAnimationFrame(viewportFrame);viewportFrame=null;if(view?.kind==='note'){const version=revision;void api.action('viewport',viewport).then(value=>acceptGeometry(value,version)).catch(()=>message('图片位置未能保存'));}}
+function persist(){clearTimeout(saveTimer);cancelAnimationFrame(viewportFrame);viewportFrame=null;if(view?.kind==='note'){const version=revision;void api.action('viewport',viewport).then(value=>acceptGeometry(value,version)).catch(()=>message(uiText('图片位置未能保存')));}}
 function saveSoon(){if(!viewportFrame)viewportFrame=requestAnimationFrame(()=>{viewportFrame=null;persist();});}
 function render(value){
  if(!value||typeof value!=='object')return;
@@ -14,20 +15,20 @@ function render(value){
    if(rect.width<=0||rect.height<=0)return;
    const x=Math.max(0,-rect.left/rect.width),y=Math.max(0,-rect.top/rect.height);
    const right=Math.min(1,(innerWidth-rect.left)/rect.width),bottom=Math.min(1,(innerHeight-rect.top)/rect.height);
-   void api.action(value.attachVisible?'attach-visible':'copy-visible',{x,y,width:right-x,height:bottom-y}).then(render).catch(()=>message('复制未完成，请重试'));
+   void api.action(value.attachVisible?'attach-visible':'copy-visible',{x,y,width:right-x,height:bottom-y}).then(render).catch(()=>message(uiText('复制未完成，请重试')));
    return;
  }
  if(value.markOptions){setMarkOptions(value.markOptions);return;}if(value.tool){startMark(value);return;}if(value.message){message(value.message);return;}
  const first=!view;view=value;document.documentElement.dataset.theme=value.theme||'classic';document.body.classList.toggle('capture',value.kind==='capture');
- if($('picture').getAttribute('src')!==value.image)$('picture').src=value.image;document.title=value.title||'框选截图';$('capture-hint').hidden=value.kind!=='capture';
+ if($('picture').getAttribute('src')!==value.image)$('picture').src=value.image;document.title=value.title||uiText('框选截图');$('capture-hint').hidden=value.kind!=='capture';
  if(first||value.resetView){
    clearTimeout(saveTimer);cancelAnimationFrame(viewportFrame);viewportFrame=null;revision++;viewport=cleanViewport(value.viewport);
    if(value.kind==='note'){const size=value.imageSize||{width:innerWidth,height:innerHeight},fit=value.fitScale||Math.min(innerWidth/size.width,innerHeight/size.height);imageWidth=size.width*fit;imageHeight=size.height*fit;Object.assign($('picture').style,{inset:'auto',left:'50%',top:'50%',width:imageWidth+'px',height:imageHeight+'px'});}
    paint();if(value.initialTool)startMark({tool:value.initialTool});
  }
 }
-async function action(name,payload){if(busy)return;busy=true;try{render(await api.action(name,payload));}catch{message('操作未完成，请重试');}finally{busy=false;}}
-function nativeAction(name,payload){const version=revision;return api.action(name,payload).then(value=>acceptGeometry(value,version)).catch(()=>{message('窗口未能移动，请重试');});}
+async function action(name,payload){if(busy)return;busy=true;try{render(await api.action(name,payload));}catch{message(uiText('操作未完成，请重试'));}finally{busy=false;}}
+function nativeAction(name,payload){const version=revision;return api.action(name,payload).then(value=>acceptGeometry(value,version)).catch(()=>{message(uiText('窗口未能移动，请重试'));});}
 function finish(cancel=false){
  if(!drag)return;const previous=drag;drag=null;area.classList.remove('dragging');cancelAnimationFrame(frame);frame=null;
  if(previous.kind==='native')void nativeAction(cancel?'gesture-cancel':'gesture-end');
@@ -67,7 +68,7 @@ function showSelection(rect){
 }
 function clearSelection(){
  fineSelection=null;$('selection').hidden=true;$('selection-size').hidden=true;
- $('capture-hint').hidden=false;$('capture-hint').textContent='拖动框选 · 松开即置顶 · Shift 精调';
+ $('capture-hint').hidden=false;$('capture-hint').textContent=uiText('拖动框选 · 松开即置顶 · Shift 精调');
 }
 function submitSelection(rect){
  const size=view.imageSize;
@@ -105,8 +106,8 @@ document.addEventListener('pointermove',e=>{
 document.addEventListener('pointerup',e=>{
  if(!drag||drag.id!==e.pointerId)return;if(drag.kind!=='capture'){if(drag.kind==='native'&&drag.tap&&!drag.moved)lastTap={time:performance.now(),x:e.screenX,y:e.screenY};finish();return;}const r=rectangle(point(e));finish();
  const pixels=capturePixels(r);
- if(r.width<3||r.height<3||pixels.width<2||pixels.height<2){clearSelection();message('拖动框选需要的区域');return;}
- if(e.shiftKey){fineSelection=pixels;showSelection(pixels);$('capture-hint').textContent='方向键微调 · Enter 贴图 · Esc 取消';$('capture-hint').hidden=false;return;}
+ if(r.width<3||r.height<3||pixels.width<2||pixels.height<2){clearSelection();message(uiText('拖动框选需要的区域'));return;}
+ if(e.shiftKey){fineSelection=pixels;showSelection(pixels);$('capture-hint').textContent=uiText('方向键微调 · Enter 贴图 · Esc 取消');$('capture-hint').hidden=false;return;}
  submitSelection(pixels);
 });
 function cancelPointer(e){
@@ -118,7 +119,7 @@ document.addEventListener('pointercancel',cancelPointer);
 document.addEventListener('lostpointercapture',cancelPointer);
 area.addEventListener('wheel',e=>{if(view?.kind!=='note'||drag)return;e.preventDefault();lastTap=null;panArmed=false;revision++;viewport=wheelViewport(viewport,e,innerWidth,innerHeight);paint();saveSoon();},{passive:false});
 area.addEventListener('dblclick',e=>e.preventDefault());window.addEventListener('resize',()=>{if(fineSelection)showSelection(fineSelection);else paint();});
-api.onUpdate(render);api.action('ready').then(render).catch(()=>message('图片无法打开'));
+api.onUpdate(render);api.action('ready').then(render).catch(()=>message(uiText('图片无法打开')));
 
 const preview=$('mark-preview');
 const palettes={
@@ -136,7 +137,7 @@ function setMarkOptions(options){
 function startMark(options){
  if(view?.kind!=='note'||busy)return;
  finish(true);tool=options.tool;setMarkOptions(options);stroke=null;preview.width=innerWidth;preview.height=innerHeight;
- preview.hidden=false;document.body.classList.add('marking');message(continuous?'连续标注 · Esc 退出':'拖动标注 · Esc 取消');
+ preview.hidden=false;document.body.classList.add('marking');message(continuous?uiText('连续标注 · Esc 退出'):uiText('拖动标注 · Esc 取消'));
 }
 function leaveMark(){
  const active=stroke;tool=null;stroke=null;preview.hidden=true;document.body.classList.remove('marking');
@@ -178,8 +179,8 @@ async function commitMark(mark){
   const sx=canvas.width/rect.width,sy=canvas.height/rect.height,local=p=>({x:(p.x-rect.left)*sx,y:(p.y-rect.top)*sy});
   drawMark(ctx,mark.mode,local(mark.at),local(mark.end),mark.width*sx,mark.colors);
   if(mark.mode==='cover-export'){render(await api.action('export-cover',canvas.toDataURL('image/png')));return;}render(await api.action('apply-mark',canvas.toDataURL('image/png')));await pic.decode();
-  if(!tool)message('标注已保存');
- }catch{message('标注未保存，请重试');}finally{pendingMarks.shift();busy=pendingMarks.length>0;redrawMarks();}
+  if(!tool)message(uiText('标注已保存'));
+ }catch{message(uiText('标注未保存，请重试'));}finally{pendingMarks.shift();busy=pendingMarks.length>0;redrawMarks();}
 }
 preview.onpointerup=e=>{
  if(stroke?.id!==e.pointerId)return;

@@ -1,3 +1,4 @@
+import { uiText } from './locale.mjs';
 const MAX_CHARS = 12000;
 const MAX_ROWS = 60;
 const MAX_COLUMNS = 20;
@@ -70,8 +71,8 @@ export function renderTextPreview(document,section,content,format) {
   const bytes=content.bytes;
   const sampled=bytes.subarray(0,65536),clipped=Boolean(content.partial)||bytes.length>sampled.length;
   const decoded=decode(sampled,clipped);
-  if(decoded===null){note('无法读取这种文本编码，可另存原文件');return null;}
-  if(!decoded){note('空文件');return null;}
+  if(decoded===null){note(uiText('无法读取这种文本编码，可另存原文件'));return null;}
+  if(!decoded){note(uiText('空文件'));return null;}
   let partial=clipped||decoded.length>MAX_CHARS;
   let text=decoded.slice(0,MAX_CHARS);
   if(partial&&/[\ud800-\udbff]$/.test(text))text=text.slice(0,-1);
@@ -83,7 +84,7 @@ export function renderTextPreview(document,section,content,format) {
     const parsed=tableRows(text,format==='tsv'?'\t':delimiter(text));
     view.className='attachment-grid';
     const table=document.createElement('table');
-    table.setAttribute('aria-label','附件表格');
+    table.setAttribute('aria-label',uiText('附件表格'));
     const body=table.createTBody();
     for(const values of parsed.rows){
       const row=body.insertRow();
@@ -93,6 +94,6 @@ export function renderTextPreview(document,section,content,format) {
     if(partial)text=parsed.rows.map(row=>row.join('\t')).join('\n');
   }
   section.append(view);
-  if(partial)note('仅显示部分内容 · 另存可取完整文件');
+  if(partial)note(uiText('仅显示部分内容 · 另存可取完整文件'));
   return {text,partial};
 }

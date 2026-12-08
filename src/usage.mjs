@@ -1,3 +1,4 @@
+import { uiLocale } from './locale.mjs';
 // Collector-independent usage contract. No operating-system data is collected here.
 export function usagePreferences(raw = {}) {
   return {idleMinutes:[3,5,10].includes(raw?.idleMinutes)?raw.idleMinutes:5,
@@ -32,9 +33,9 @@ export function filteredUsageRecords(records,filter,bounds){
  });
 }
 
-export function usageRange(period, now=Date.now(), offset=0) {
+export function usageRange(period, now=Date.now(), offset=0,firstDay=1) {
   const date=new Date(now),start=new Date(date.getFullYear(),date.getMonth(),date.getDate());
-  if(period==='week')start.setDate(start.getDate()-(start.getDay()+6)%7);
+  if(period==='week')start.setDate(start.getDate()-(start.getDay()-firstDay+7)%7);
   if(period==='month')start.setDate(1);
   const step=Number.isSafeInteger(offset)?Math.min(0,offset):0;
   if(period==='month')start.setMonth(start.getMonth()+step);else start.setDate(start.getDate()+step*(period==='week'?7:1));
@@ -42,8 +43,8 @@ export function usageRange(period, now=Date.now(), offset=0) {
   if(period==='month')until.setMonth(until.getMonth()+1);else until.setDate(until.getDate()+(period==='week'?7:1));
   return {start:+start,end:step?+until:now};
 }
-export function summarizeUsage(raw,period='today',now=Date.now(),preferences={},offset=0) {
-  const data=normalizeUsageSnapshot(raw),range=usageRange(period,now,offset),prefs=usagePreferences(preferences);
+export function summarizeUsage(raw,period='today',now=Date.now(),preferences={},offset=0,firstDay=1) {
+  const data=normalizeUsageSnapshot(raw),range=usageRange(period,now,offset,firstDay),prefs=usagePreferences(preferences);
   const identity=usageIdentity;
   const excluded=new Set(prefs.excludedApps.map(identity));
   const apps=new Map(),timeline=[];let activeMs=0,idleMs=0;
@@ -59,6 +60,12 @@ export function summarizeUsage(raw,period='today',now=Date.now(),preferences={},
 }
 export function usageDuration(ms) {
   const minutes=Math.floor(Math.max(0,ms)/60000);
+  const locale=uiLocale();
+  if(locale!=='zh-CN'){
+    const unit=(value,unit)=>new Intl.NumberFormat(locale,{style:'unit',unit,unitDisplay:'short'}).format(value);
+    if(minutes>=60)return unit(Math.floor(minutes/60),'hour')+' '+unit(minutes%60,'minute');
+    return minutes===0&&ms>0?'< '+unit(1,'minute'):unit(minutes,'minute');
+  }
   return minutes>=60?`${Math.floor(minutes/60)} 小时 ${minutes%60} 分`:minutes?`${minutes} 分`:(ms>0?'不足 1 分':'0 分');
 }
 export function demoUsage(now=Date.now()) {
@@ -68,14 +75,19 @@ export function demoUsage(now=Date.now()) {
 }
 export function usageLiveDuration(ms) {
   const seconds=Math.floor(Math.max(0,ms)/1000);
+  const locale=uiLocale();
+  if(locale!=='zh-CN' && seconds<3600){
+    const unit=(n,unit)=>new Intl.NumberFormat(locale,{style:'unit',unit,unitDisplay:'short'}).format(n);
+    return seconds<60?unit(seconds,'second'):unit(Math.floor(seconds/60),'minute')+' '+unit(seconds%60,'second');
+  }
   return seconds<60?`${seconds} 秒`:seconds<3600?`${Math.floor(seconds/60)} 分 ${seconds%60} 秒`:usageDuration(ms);
 }
 export function usageAppLabel(name) {
   const labels={excel:'Excel',winword:'Word',powerpnt:'PowerPoint',code:'VS Code',chrome:'Chrome',msedge:'Edge',firefox:'Firefox',wechat:'微信',weixin:'微信',qq:'QQ',dingtalk:'钉钉',feishu:'飞书',explorer:'文件资源管理器',windowsterminal:'终端',applicationframehost:'Windows 应用',notepad:'记事本',photoshop:'Photoshop'};
   return labels[name.toLowerCase().replace(/\.exe$/,'')]||name;
 }
-export function usageDashboard(raw, period='today', now=Date.now(), preferences={},offset=0) {
-  const summary=summarizeUsage(raw,period,now,preferences,offset),range=usageRange(period,now,offset);
+export function usageDashboard(raw, period='today', now=Date.now(), preferences={},offset=0,firstDay=1) {
+  const summary=summarizeUsage(raw,period,now,preferences,offset,firstDay),range=usageRange(period,now,offset,firstDay);
   const excluded=new Set(usagePreferences(preferences).excludedApps.map(usageIdentity));
   const records=summary.sessions.flatMap(s=>{
     const start=Math.max(range.start,s.start),end=Math.min(range.end,s.end);

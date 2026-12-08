@@ -223,8 +223,15 @@ function dispatchEntry(){
 }
 function openQuickTask(){openEntry('island:quick-task');}
 function openAssistant(){openEntry('island:assistant-open');}
+let menuLocale = 'zh-CN', menuLabels = {};
+function setMenuLanguage(language) {
+  if (!['zh-CN','en','ja','es'].includes(language)) return;
+  menuLocale = language;
+  menuLabels = language === 'zh-CN' ? {} : require('../src/locales/' + language + '.mjs').default;
+}
+const menuText = label => Object.hasOwn(menuLabels,label) ? menuLabels[label] : label;
 function menu() {
-  return Menu.buildFromTemplate([
+  const items = [
     { label: '显示灵动岛', click: show },
     { label: '快速记待办', click: openQuickTask },
     { label: '问一问 AI', click: openAssistant },
@@ -244,7 +251,7 @@ function menu() {
           const error=await require('electron').shell.openPath(path.join(directory,'docs','史莱姆动作手册.html'));
           if(error)throw new Error(error);
         } catch {
-          await dialog.showMessageBox({type:'error',message:'未能打开离线手册，可从源码与说明中的 docs 文件夹打开。'});
+          await dialog.showMessageBox({type:'error',message:menuText('未能打开离线手册，可从源码与说明中的 docs 文件夹打开。')});
         }
       }},
       ...(strollEnabled&&companion?.retryNeeded?[{label:'重试史莱姆巡视',click:()=>chooseMode(true)}]:[])
@@ -254,16 +261,31 @@ function menu() {
     { label: '界面大小', submenu: [[1, '紧凑 · 100%'], [1.25, '适中 · 125%'], [1.5, '清晰 · 150%']].map(([scale, label]) => ({label, type: 'radio', checked: appearance.scale === scale, click: () => updateAppearance({scale})})) },
     { label: '显示器', submenu: [
       {label: '跟随主屏', type: 'radio', checked: appearance.displayId === null, click: () => updateAppearance({displayId: null})},
-      ...topology.displays().map(display => ({ label: `${topology.description(display.id).menu}${display.id === topology.primaryId() ? '（主屏）' : ''}`, type: 'radio', checked: appearance.displayId === display.id, click: () => updateAppearance({displayId: display.id}) }))
+      ...topology.displays().map(display => ({ label: `${topology.description(display.id).menu}${display.id === topology.primaryId() ? menuText('（主屏）') : ''}`, type: 'radio', checked: appearance.displayId === display.id, click: () => updateAppearance({displayId: display.id}) }))
     ] },
     { type: 'separator' },
     { label: '退出', click: () => { quitting = true; app.quit(); } }
-  ]);
+  ];
+  function localize(item) {
+    if (item.label) item.label = menuText(item.label);
+    if (item.submenu) item.submenu.forEach(localize);
+  }
+  items.forEach(localize);
+  return Menu.buildFromTemplate(items);
 }
 if (hasLock) {
   app.setAppUserModelId('local.island.desktop');
   app.on('second-instance', show);
   app.whenReady().then(() => {
+    const languageFile=path.join(app.getPath('userData'),'ui-language.json');
+    try { setMenuLanguage(JSON.parse(fs.readFileSync(languageFile,'utf8'))); } catch { /* Renderer supplies the system default on first launch. */ }
+    ipcMain.on('island:menu-language',(event,language,...extra)=>{
+      if(!trusted(event)||extra.length||!['zh-CN','en','ja','es'].includes(language)||language===menuLocale)return;
+      setMenuLanguage(language);
+      tray?.setToolTip(menuText('Island Desktop · Ctrl+Shift+Space 显示 / 隐藏'));
+      tray?.setContextMenu(menu());
+      try { fs.writeFileSync(languageFile,JSON.stringify(language)); } catch { /* In-memory menu labels still work. */ }
+    });
     if(protocol)require('./music/service.cjs').installMusic({app,protocol,dialog,ipcMain,trusted,window:()=>win});
     appearancePath = path.join(app.getPath('userData'), 'display-preferences.json');
     let saved={};
@@ -282,6 +304,7 @@ if (hasLock) {
       resizable: false, maximizable: false, fullscreenable: false, show: false,
       hasShadow: false, title: 'Island Desktop', icon: path.join(__dirname, '..', 'assets', 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true,
+        additionalArguments: ['--desklet-region='+(app.getSystemLocale?.() || '')],
         nodeIntegration: false, sandbox: true, backgroundThrottling: false }
     });
     presence=createPresence(win,current=>{
@@ -496,7 +519,7 @@ if (hasLock) {
     });
     win.loadFile(entry);
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'tray.png')));
-    tray.setToolTip('Island Desktop · Ctrl+Shift+Space 显示 / 隐藏');
+    tray.setToolTip(menuText('Island Desktop · Ctrl+Shift+Space 显示 / 隐藏'));
     tray.setContextMenu(menu());
     tray.on('click', show);
     const shortcutRegistered = globalShortcut.register('CommandOrControl+Shift+Space', () => gestureGate.run(()=>{

@@ -1,3 +1,4 @@
+import { uiText } from './locale.mjs';
 // Session-only navigation state. A destination is remembered only after an explicit switch.
 const initials = {
  todos:'d',newTask:'j',agenda:'r',focus:'f',focusHistory:'z',weekly:'m',tasks:'d',recurring:'z',projects:'x',priority:'y',calendar:'r',summary:'j',
@@ -15,8 +16,8 @@ export function jumpNavigation({dialog,trigger,current,visit,available,names}){
  const direct=document.createElement('button');direct.id='jump-peer';direct.type='button';direct.hidden=true;trigger.after(direct);
  direct.onclick=()=>{const target=peer();if(target)visit(target);};
  function syncPair(){
-  const target=peer();direct.hidden=!target;if(direct.textContent!=='⇄')direct.textContent='⇄';direct.title='转到'+(names.get(target)||'');direct.setAttribute('aria-label',direct.title);
-  find('jump-pair').textContent=target?'取消配对':pairing?'选择另一页':'配对';find('jump-pair').setAttribute('aria-pressed',String(pairing));
+  const target=peer();direct.hidden=!target;if(direct.textContent!=='⇄')direct.textContent='⇄';direct.title=uiText('转到')+(names.get(target)||'');direct.setAttribute('aria-label',direct.title);
+  find('jump-pair').textContent=target?uiText('取消配对'):pairing?uiText('选择另一页'):uiText('配对');find('jump-pair').setAttribute('aria-pressed',String(pairing));
  }
  const observer=new MutationObserver(()=>{if(pair.length||!direct.hidden)syncPair();});
  observer.observe(document.querySelector('#island'),{attributes:true,attributeFilter:['data-active-page','class']});
@@ -35,7 +36,7 @@ export function jumpNavigation({dialog,trigger,current,visit,available,names}){
  }
  filter.oninput=search;
  filter.onkeydown=e=>{if(e.isComposing||e.keyCode===229)return;if(e.key==='Enter'){e.preventDefault();dialog.querySelector('.jump-target:not([hidden])')?.click();}};
- for(const ev of ['focusin','pointerover'])dialog.addEventListener(ev,e=>{const b=e.target.closest('.jump-target');if(b){preview.textContent=b.dataset.unavailable||b.dataset.setupHint||hints[b.dataset.destination]||('打开'+names.get(b.dataset.destination));find('jump-recover').hidden=!b.dataset.setupHint;}});
+ for(const ev of ['focusin','pointerover'])dialog.addEventListener(ev,e=>{const b=e.target.closest('.jump-target');if(b){preview.textContent=b.dataset.unavailable||b.dataset.setupHint||hints[b.dataset.destination]||(uiText('打开')+names.get(b.dataset.destination));find('jump-recover').hidden=!b.dataset.setupHint;}});
  find('jump-recover').onclick=()=>visit('connections');
  let recent=[],origin=null,pointerOrigin=null,chosen=false;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -59,7 +60,7 @@ export function jumpNavigation({dialog,trigger,current,visit,available,names}){
   for(const key of recent.filter(k=>k!==current()).slice(0,2)){
    const b=document.createElement('button');
    b.type='button';b.textContent='↶ '+names.get(key);b.className='jump-related-link';
-   b.title='返回'+names.get(key);b.onclick=()=>visit(key);host.append(b);
+   b.title=uiText('返回')+names.get(key);b.onclick=()=>visit(key);host.append(b);
   }
  }
  function selected(key){

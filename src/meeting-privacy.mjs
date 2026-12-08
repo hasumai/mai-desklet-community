@@ -1,8 +1,9 @@
+import { uiText, uiLocale } from './locale.mjs';
 import {nextSegment,reminderBook,reminderNames,workPeriod,workZoneDay} from './reminder-book.mjs';
 import {currentPlanBlocks,localDay} from './agenda-model.mjs';
 import {dateKey,beijingDate} from './model.mjs';
 const key='island-meeting-desk-v1';
-const clock=t=>new Date(t).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
+const clock=t=>new Date(t).toLocaleTimeString(uiLocale(),{hour:'2-digit',minute:'2-digit',hour12:false});
 const read=(storage,k)=>{try{return JSON.parse(storage.getItem(k))||{};}catch{return {};}};
 export function createMeetingDesk({document,snapshot,retire,deliver,focus,weather,water,saveShift,mask,pet,send,notice}){
  const window=document.defaultView,{localStorage,sessionStorage,Date,Event,Option}=window;
@@ -12,7 +13,7 @@ export function createMeetingDesk({document,snapshot,retire,deliver,focus,weathe
  const panel=document.createElement('dialog');panel.id='meeting-desk';panel.className='meeting-desk';document.getElementById('island').append(panel);
  const header=document.createElement('header'),body=document.createElement('div');body.className='meeting-desk-body';panel.append(header,body);
  const button=(label,run,parent)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=run;parent.append(b);return b;};
- const title=document.createElement('strong');title.textContent='提醒与隐私';header.append(title);button('关闭',()=>panel.close(),header);
+ const title=document.createElement('strong');title.textContent=uiText('提醒与隐私');header.append(title);button(uiText('关闭'),()=>panel.close(),header);
  const favorites=()=>policy.guest?[]:settings.favorites?.[policy.profile]||[];
  const privacy=()=>({...policy,favorites:favorites(),quietApps:[],shown:peek,reminder:carried()?.type||'',breakRemaining:snapshot().focus?.mode==='rest'?snapshot().focus.endAt:0,greeting:!!greeting&&greeting.until>Date.now()&&greeting.shift===workPeriod(snapshot().finance,Date.now(),policy.zone)?.id&&!settings.shiftEnds?.includes(greeting.shift)&&!policy.presentation&&!policy.guest&&policy.quietUntil<=Date.now()});
  window.islandMeetingPrivacy=privacy;
@@ -24,47 +25,47 @@ export function createMeetingDesk({document,snapshot,retire,deliver,focus,weathe
  function group(label){const section=document.createElement('section'),name=document.createElement('strong');name.textContent=label;section.append(name);body.append(section);return section;}
  function paint(){
   body.replaceChildren();const now=Date.now(),state=snapshot(),rows=book.rows.slice().reverse(),editing=selected&&rows.find(r=>r.id===selected);
-  if(cardId){const card=state.todos.find(t=>t.id===cardId);const box=group('本次任务展示');const line=document.createElement('span');line.textContent=card&&peek?peek:'任务';box.append(line);button('收起',()=>panel.close(),box);return;}
+  if(cardId){const card=state.todos.find(t=>t.id===cardId);const box=group(uiText('本次任务展示'));const line=document.createElement('span');line.textContent=card&&peek?peek:uiText('任务');box.append(line);button(uiText('收起'),()=>panel.close(),box);return;}
   if(editing){
    const r=editing,task=state.todos.find(t=>t.id===r.taskId),s=group(reminderNames[r.type]),future=r.until>now,missing=r.taskId&&!task;
    const note=document.createElement('small');s.append(note);
-   note.textContent=missing?'原任务已移除':((policy.hidePreview||policy.guest)?'':task?.text||'')+' '+clock(r.at)+(future?' → '+clock(r.until):'');
+   note.textContent=missing?uiText('原任务已移除'):((policy.hidePreview||policy.guest)?'':task?.text||'')+' '+clock(r.at)+(future?' → '+clock(r.until):'');
    if(r.status!=='done'){
-    button(missing?'归档':'确认',()=>act(r,'done'),s);
+    button(missing?uiText('归档'):uiText('确认'),()=>act(r,'done'),s);
     if(!missing){
      const meeting=policy.quietUntil>now?policy.quietUntil:state.office?.quietUntil>now?state.office.quietUntil:meetingEnd(state,now);
-     if(meeting)button('会议结束 '+clock(meeting),()=>act(r,'later',meeting),s);
-     button('延后 10 分钟',()=>act(r,'later',Math.max(now,r.until)+600000),s);
-     const until=nextSegment(state.finance,now);if(until)button('此类静音至 '+clock(until),()=>{book.muteUntil(r.type,until);act(r,'later',until);},s);
-     if(r.type==='water-due')button('回来再提醒',()=>act(r,'away'),s);
-     if(r.status==='later'||r.status==='away')button('撤销延后',()=>{delete book.mute[r.type];book.settle(r.id,'pending');deliver(r);paint();},s);
-     if(r.type==='schedule-due'&&task){const mins=Math.max(0,Math.ceil((r.end-now)/60000));if(mins)button('用剩余 '+mins+' 分钟专注',()=>{if(focus(r,mins)){act(r,'done');panel.close();}},s);}
-     if(r.type==='weather-due')button('逐时降水',async()=>{const cache=await weather();const hours=cache?.data?.hours||[],end=r.end||r.at;note.textContent=hours.filter(h=>h.time>end&&h.time-3600000<end+3600000).map(h=>clock(h.time-3600000)+'–'+clock(h.time)+' '+(h.probability==null?h.precipitation+' mm':h.probability+'%')).join(' · ')||'暂无该时段预报';},s);
-     if(task&&policy.hidePreview&&!policy.guest){button(peek?'收起展示':'本次展示任务',()=>{peek=peek?'':task.text;sync();paint();},s);if(peek)note.textContent=peek;}
-     button('交给桌宠',()=>{settings.carried=r.id;sync();paint();},s);
+     if(meeting)button(uiText('会议结束 ')+clock(meeting),()=>act(r,'later',meeting),s);
+     button(uiText('延后 10 分钟'),()=>act(r,'later',Math.max(now,r.until)+600000),s);
+     const until=nextSegment(state.finance,now);if(until)button(uiText('此类静音至 ')+clock(until),()=>{book.muteUntil(r.type,until);act(r,'later',until);},s);
+     if(r.type==='water-due')button(uiText('回来再提醒'),()=>act(r,'away'),s);
+     if(r.status==='later'||r.status==='away')button(uiText('撤销延后'),()=>{delete book.mute[r.type];book.settle(r.id,'pending');deliver(r);paint();},s);
+     if(r.type==='schedule-due'&&task){const mins=Math.max(0,Math.ceil((r.end-now)/60000));if(mins)button(uiText('用剩余 ')+mins+uiText(' 分钟专注'),()=>{if(focus(r,mins)){act(r,'done');panel.close();}},s);}
+     if(r.type==='weather-due')button(uiText('逐时降水'),async()=>{const cache=await weather();const hours=cache?.data?.hours||[],end=r.end||r.at;note.textContent=hours.filter(h=>h.time>end&&h.time-3600000<end+3600000).map(h=>clock(h.time-3600000)+'–'+clock(h.time)+' '+(h.probability==null?h.precipitation+' mm':h.probability+'%')).join(' · ')||uiText('暂无该时段预报');},s);
+     if(task&&policy.hidePreview&&!policy.guest){button(peek?uiText('收起展示'):uiText('本次展示任务'),()=>{peek=peek?'':task.text;sync();paint();},s);if(peek)note.textContent=peek;}
+     button(uiText('交给桌宠'),()=>{settings.carried=r.id;sync();paint();},s);
     }
    }
-   button('返回',()=>{selected=null;peek='';sync();paint();},s);return;
+   button(uiText('返回'),()=>{selected=null;peek='';sync();paint();},s);return;
   }
-  const list=group('提醒记录');
-  for(const r of rows.slice(0,40))button(reminderNames[r.type]+' · '+({pending:'待处理',later:'延后至 '+clock(r.until),away:'回来再提醒',done:'已确认',meeting:'会后回顾'}[r.status]||'待处理'),()=>{selected=r.id;paint();},list);
-  const controls=group('会议与隐私');
-  button('稍后继续互动',()=>{pet?.duetControl?.('resume-reminder','island');},controls);
+  const list=group(uiText('提醒记录'));
+  for(const r of rows.slice(0,40))button(reminderNames[r.type]+' · '+({pending:'待处理',later:'延后至 '+clock(r.until),away:'回来再提醒',done:'已确认',meeting:'会后回顾'}[r.status]||uiText('待处理')),()=>{selected=r.id;paint();},list);
+  const controls=group(uiText('会议与隐私'));
+  button(uiText('稍后继续互动'),()=>{pet?.duetControl?.('resume-reminder','island');},controls);
   const toggle=(label,k,fn)=>{const b=button(label,()=>{policy[k]=!policy[k];fn?.();sync();paint();},controls);b.setAttribute('aria-pressed',String(policy[k]));return b;};
   toggle('演示时钟','presentation',()=>{panel.close();peek='';mask(policy.presentation);});
   toggle('隐藏通知预览','hidePreview');toggle('访客','guest');
-  const input=document.createElement('input');input.type='time';input.setAttribute('aria-label','会议结束');const until=policy.quietUntil>now?policy.quietUntil:now+30*60000;input.value=clock(until).replace('24:','00:');controls.append(input);
-  button(policy.quietUntil>now?'更新结束时刻':'会议安静',()=>{if(!input.value)return;const [h,m]=input.value.split(':').map(Number),d=new Date(now);d.setHours(h,m,0,0);if(+d<=now)d.setDate(d.getDate()+1);policy.quietUntil=+d;sync();paint();},controls);
-  if(policy.quietUntil>now)button('结束会议',()=>{policy.quietUntil=0;sync();paint();},controls);
-  button('当前应用安静',()=>pet?.petQuietAction?.('avoid-active'),controls);
-  const shift=workPeriod(state.finance,now,policy.zone);if(shift&&!settings.shiftEnds?.includes(shift.id))button('提前下班',()=>{const c=group('确认结束本班？');button('本班下班',()=>{settings.shiftEnds=[...(settings.shiftEnds||[]).slice(-30),shift.id];sync();paint();},c);},controls);
-  const day=beijingDate(now);button(settings.rest?.day===day?'恢复今日排班':'今日调休',()=>{const restore=settings.rest?.day===day;const previous=state.finance.schedules?.[day]??null;if(restore&&previous?.length){notice('今天的排班已另行调整，请在作息设置核对');return;}if(saveShift(day,restore?settings.rest.previous:[])){settings.rest=restore?null:{day,previous};sync();paint();}},controls);
-  const personal=group('本机互动');const select=(label,values,current,change)=>{const el=document.createElement('select');el.setAttribute('aria-label',label);for(const [v,n] of values){el.add(new Option(n,v));}el.value=current;el.onchange=()=>{change(el.value);sync();paint();};personal.append(el);};
+  const input=document.createElement('input');input.type='time';input.setAttribute('aria-label',uiText('会议结束'));const until=policy.quietUntil>now?policy.quietUntil:now+30*60000;input.value=clock(until).replace('24:','00:');controls.append(input);
+  button(policy.quietUntil>now?uiText('更新结束时刻'):uiText('会议安静'),()=>{if(!input.value)return;const [h,m]=input.value.split(':').map(Number),d=new Date(now);d.setHours(h,m,0,0);if(+d<=now)d.setDate(d.getDate()+1);policy.quietUntil=+d;sync();paint();},controls);
+  if(policy.quietUntil>now)button(uiText('结束会议'),()=>{policy.quietUntil=0;sync();paint();},controls);
+  button(uiText('当前应用安静'),()=>pet?.petQuietAction?.('avoid-active'),controls);
+  const shift=workPeriod(state.finance,now,policy.zone);if(shift&&!settings.shiftEnds?.includes(shift.id))button(uiText('提前下班'),()=>{const c=group(uiText('确认结束本班？'));button(uiText('本班下班'),()=>{settings.shiftEnds=[...(settings.shiftEnds||[]).slice(-30),shift.id];sync();paint();},c);},controls);
+  const day=beijingDate(now);button(settings.rest?.day===day?uiText('恢复今日排班'):uiText('今日调休'),()=>{const restore=settings.rest?.day===day;const previous=state.finance.schedules?.[day]??null;if(restore&&previous?.length){notice('今天的排班已另行调整，请在作息设置核对');return;}if(saveShift(day,restore?settings.rest.previous:[])){settings.rest=restore?null:{day,previous};sync();paint();}},controls);
+  const personal=group(uiText('本机互动'));const select=(label,values,current,change)=>{const el=document.createElement('select');el.setAttribute('aria-label',label);for(const [v,n] of values){el.add(new Option(n,v));}el.value=current;el.onchange=()=>{change(el.value);sync();paint();};personal.append(el);};
   select('本地互动档案',[['A','档案 A'],['B','档案 B'],['C','档案 C']],policy.profile,v=>policy.profile=v);
   const zones=[...new Set([Intl.DateTimeFormat().resolvedOptions().timeZone,'Asia/Shanghai','Asia/Tokyo','Europe/London','America/New_York',policy.zone])];
   select('工作时区',zones.map(z=>[z,z]),policy.zone,v=>policy.zone=v);
   if(!policy.guest){for(const [v,n] of [['hello','打招呼'],['blink','眨眼'],['breathe','同步呼吸']]){
-   const active=favorites().includes(v);button((active?'移除 ':'收藏 ')+n,()=>{settings.favorites??={};settings.favorites[policy.profile]=active?favorites().filter(x=>x!==v):[...favorites(),v];sync();paint();},personal);
+   const active=favorites().includes(v);button((active?uiText('移除 '):uiText('收藏 '))+n,()=>{settings.favorites??={};settings.favorites[policy.profile]=active?favorites().filter(x=>x!==v):[...favorites(),v];sync();paint();},personal);
   }}
  }
  function meetingEnd(state,now){

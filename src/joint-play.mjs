@@ -1,6 +1,7 @@
+import { uiText } from './locale.mjs';
 export const actions=Object.freeze({
- hello:{label:'打招呼',pose:'hello'},knock:{label:'敲敲岛',pose:'knock'},stretch:{label:'一起伸懒腰',pose:'stretch'},breathe:{label:'同步呼吸',pose:'breathe'},
- left:{label:'看左边',pose:'left'},right:{label:'看右边',pose:'right'},quiet:{label:'安静陪伴',pose:'quiet'},wake:{label:'结束陪伴',pose:'hello'},blink:{label:'一起眨眼',pose:'blink'}
+ hello:{label:uiText('打招呼'),pose:'hello'},knock:{label:uiText('敲敲岛'),pose:'knock'},stretch:{label:uiText('一起伸懒腰'),pose:'stretch'},breathe:{label:uiText('同步呼吸'),pose:'breathe'},
+ left:{label:uiText('看左边'),pose:'left'},right:{label:uiText('看右边'),pose:'right'},quiet:{label:uiText('安静陪伴'),pose:'quiet'},wake:{label:uiText('结束陪伴'),pose:'hello'},blink:{label:uiText('一起眨眼'),pose:'blink'}
 });
 export function createDuet({emit,credit,schedule=setTimeout,unschedule=clearTimeout}){
  let timers=[],generation=0,quiet=false,active=false,current=null,saved=null;

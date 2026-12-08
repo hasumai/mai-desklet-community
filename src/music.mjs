@@ -1,3 +1,4 @@
+import { uiText } from './locale.mjs';
 const el = id => document.getElementById(id);
 const api = window.islandDesktop?.music;
 const panel = el('panel-music');
@@ -28,11 +29,11 @@ function render(){
   const title=external?(active?system.title||'正在播放的媒体':'系统播放器'):file?.name||'本地音乐';
   el('music-title').textContent=title;el('music-title').title=title;
   const messages={loading:'正在连接',empty:'等待播放器开始播放',unavailable:'暂时无法连接 Windows 媒体',changed:'当前播放器已切换'};
-  el('music-status').textContent=external?(active?(system.accepted===false?'播放器未执行操作':system.artist||(playing?'播放中':'已暂停')):messages[system.state]||'等待播放器'):localStatus;
+  el('music-status').textContent=external?(active?(system.accepted===false?uiText('播放器未执行操作'):system.artist||(playing?uiText('播放中'):uiText('已暂停'))):messages[system.state]||uiText('等待播放器')):localStatus;
   el('music-play').textContent=playing?'Ⅱ':'▶';
-  control('play',external?active&&!commandBusy&&(playing?system.pause:system.play):Boolean(file),playing?'暂停':'播放');
-  control('prev',external?active&&!commandBusy&&system.prev:current>0,'上一首');
-  control('next',external?active&&!commandBusy&&system.next:current>=0&&current+1<tracks.length,'下一首');
+  control('play',external?active&&!commandBusy&&(playing?system.pause:system.play):Boolean(file),playing?uiText('暂停'):uiText('播放'));
+  control('prev',external?active&&!commandBusy&&system.prev:current>0,uiText('上一首'));
+  control('next',external?active&&!commandBusy&&system.next:current>=0&&current+1<tracks.length,uiText('下一首'));
   const seek=el('music-seek'),duration=player?.duration,time=player?.currentTime||0;
   seek.disabled=external||!Number.isFinite(duration)||duration<=0;
   seek.max=seek.disabled?0:duration;seek.value=seek.disabled?0:time;
@@ -80,7 +81,7 @@ function queue(){
     const row=document.createElement('div'),track=document.createElement('button'),remove=document.createElement('button');
     track.textContent=file.name;track.title=file.name;track.setAttribute('aria-pressed',String(i===current));
     track.onclick=()=>select(tracks.indexOf(file),true);
-    remove.textContent='×';remove.setAttribute('aria-label','移出队列 '+file.name);
+    remove.textContent='×';remove.setAttribute('aria-label',uiText('移出队列 ')+file.name);
     remove.onclick=async()=>{
       remove.disabled=true;
       try{if(file.id)await api.remove(file.id);}

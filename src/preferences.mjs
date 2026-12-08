@@ -1,3 +1,4 @@
+import { uiText } from './locale.mjs';
 import { DEFAULT_PRIMARY } from './office-model.mjs';
 import { weeklyWorkSchedule, slotTime, validWorkSlots, validWeeklySchedule } from './model.mjs';
 
@@ -34,11 +35,11 @@ export function preferencePanel({document,core,labels,keys,iconButton,aiEnabled,
  const save=(type,p)=>{const r=core.action(type,p);if(!r.ok){core.toast(r.error);return false;}return true;};
  const draw=()=>{root.tickQuiet=null;root.syncQuiet=null;body.replaceChildren();for(const b of nav.children)b.setAttribute('aria-pressed',String(b.dataset.section===tab));if(tab==='shortcuts')pins();else if(tab==='schedule')schedule();else appearance();};
  for(const [key,title]of [['shortcuts','常用功能'],['schedule','每周作息'],['appearance','外观与提醒']]){const b=btn(title,()=>{tab=key;replacementKey=null;draw();});b.dataset.section=key;nav.append(b);}
- nav.append(btn('连接与数据',onConnections));if(showTabs)root.append(nav);root.append(body);
+ nav.append(btn(uiText('连接与数据'),onConnections));if(showTabs)root.append(nav);root.append(body);
  function pins(){
   let selected=[...core.snapshot().office.pins],dragKey='';
-  const heading=el('div','ow-settings-heading');heading.append(el('h3','',replacementKey?'用'+labels[replacementKey]+'替换哪一项？':'我的快捷栏'),el('span','ow-muted',selected.length+' / 5'));body.append(heading);
-  const preview=el('div','ow-pin-preview');preview.setAttribute('aria-label','快捷栏预览');body.append(preview);
+  const heading=el('div','ow-settings-heading');heading.append(el('h3','',replacementKey?uiText('用')+labels[replacementKey]+uiText('替换哪一项？'):uiText('我的快捷栏')),el('span','ow-muted',selected.length+' / 5'));body.append(heading);
+  const preview=el('div','ow-pin-preview');preview.setAttribute('aria-label',uiText('快捷栏预览'));body.append(preview);
   const focusFeature=key=>body.querySelector(`[data-feature="${key}"]`);
   const same=(a,b)=>a.length===b.length&&a.every((key,i)=>key===b[i]);
   if(lastPinChange&&!same(selected,lastPinChange.after))lastPinChange=null;
@@ -55,12 +56,12 @@ export function preferencePanel({document,core,labels,keys,iconButton,aiEnabled,
    const card=el('div','ow-pin-card');card.dataset.pin=key;
    if(replacementKey){
     const choose=iconButton(key,()=>commit(selected.map(k=>k===key?replacementKey:k),replacementKey));
-    choose.title='替换'+labels[key];choose.setAttribute('aria-label',choose.title);
+    choose.title=uiText('替换')+labels[key];choose.setAttribute('aria-label',choose.title);
     card.append(choose);preview.append(card);continue;
    }
    card.draggable=true;
-   card.title='拖动排序；也可用左右按钮';
-   const icon=iconButton(key,()=>commit(selected.filter(k=>k!==key),key));icon.setAttribute('aria-label','移除 '+labels[key]);icon.title='从快捷栏移除'+labels[key];card.append(icon);
+   card.title=uiText('拖动排序；也可用左右按钮');
+   const icon=iconButton(key,()=>commit(selected.filter(k=>k!==key),key));icon.setAttribute('aria-label',uiText('移除 ')+labels[key]);icon.title=uiText('从快捷栏移除')+labels[key];card.append(icon);
    const moves=el('div','ow-pin-moves');for(const [step,label]of [[-1,'向前'],[1,'向后']]){const move=btn(step<0?'‹':'›',()=>{const next=[...selected];[next[index],next[index+step]]=[next[index+step],next[index]];commit(next,key);});move.disabled=index+step<0||index+step>=selected.length;move.title=label;move.setAttribute('aria-label',labels[key]+label);moves.append(move);}card.append(moves);
    card.ondragstart=e=>{if(e.target.closest('button')){e.preventDefault();return;}dragKey=key;document.defaultView.officeInteractionBusy=true;e.dataTransfer?.setData('text/plain',key);if(e.dataTransfer)e.dataTransfer.effectAllowed='move';card.classList.add('dragging');};
    card.ondragover=e=>{if(dragKey){e.preventDefault();card.classList.add('drop-target');}};card.ondragleave=()=>card.classList.remove('drop-target');
@@ -73,10 +74,10 @@ export function preferencePanel({document,core,labels,keys,iconButton,aiEnabled,
    };preview.append(card);
   }
   if(replacementKey){
-   const cancel=btn('取消',()=>{const key=replacementKey;replacementKey=null;draw();focusFeature(key)?.focus({preventScroll:true});},'ow-text-button');
+   const cancel=btn(uiText('取消'),()=>{const key=replacementKey;replacementKey=null;draw();focusFeature(key)?.focus({preventScroll:true});},'ow-text-button');
    heading.append(cancel);return;
   }
-  if(!selected.length)preview.append(el('p','ow-muted','选择常用功能'));
+  if(!selected.length)preview.append(el('p','ow-muted',uiText('选择常用功能')));
   const grid=el('div','ow-feature-cards');for(const key of keys.filter(k=>k!=='assistant'||aiEnabled)){
    const active=selected.includes(key),b=iconButton(key,()=>{if(active)commit(selected.filter(k=>k!==key),key);else if(selected.length<5)commit([...selected,key],key);else{replacementKey=key;draw();body.querySelector('[data-pin] button')?.focus({preventScroll:true});}});
    b.classList.add('ow-feature-card');b.dataset.feature=key;b.setAttribute('aria-pressed',String(active));b.append(el('span','',labels[key]),el('span','ow-feature-mark',active?'✓':'+'));grid.append(b);
@@ -84,19 +85,19 @@ export function preferencePanel({document,core,labels,keys,iconButton,aiEnabled,
   const actions=el('div','ow-toolbar');
   if(lastPinChange){
    const change=lastPinChange;
-   actions.append(btn('撤销上次调整',()=>commit(change.before,change.focusKey,true),'ow-text-button'));
+   actions.append(btn(uiText('撤销上次调整'),()=>commit(change.before,change.focusKey,true),'ow-text-button'));
   }
-  const reset=btn('恢复默认',()=>{
-   const panel=el('div','ow-pin-reset');panel.setAttribute('role','group');panel.setAttribute('aria-label','默认排列');
+  const reset=btn(uiText('恢复默认'),()=>{
+   const panel=el('div','ow-pin-reset');panel.setAttribute('role','group');panel.setAttribute('aria-label',uiText('默认排列'));
    const order=el('ol','ow-default-order');for(const key of DEFAULT_PRIMARY)order.append(el('li','',labels[key]));
-   const cancel=btn('取消',()=>{panel.remove();reset.hidden=false;reset.focus();},'ow-text-button');
-   const confirm=btn('使用此排列',()=>commit([...DEFAULT_PRIMARY],DEFAULT_PRIMARY[0]),'ow-primary');
+   const cancel=btn(uiText('取消'),()=>{panel.remove();reset.hidden=false;reset.focus();},'ow-text-button');
+   const confirm=btn(uiText('使用此排列'),()=>commit([...DEFAULT_PRIMARY],DEFAULT_PRIMARY[0]),'ow-primary');
    panel.append(order,cancel,confirm);reset.hidden=true;actions.append(panel);cancel.focus();
    panel.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel.click();}};
   },'ow-text-button');
   reset.disabled=same(selected,DEFAULT_PRIMARY);actions.append(reset);body.append(actions);
  }
- function schedule(){if(!schedulePanel)schedulePanel=scheduleEditor({document,core,onSaved:()=>core.toast('每周作息已保存')});body.append(schedulePanel);}
+ function schedule(){if(!schedulePanel)schedulePanel=scheduleEditor({document,core,onSaved:()=>core.toast(uiText('每周作息已保存'))});body.append(schedulePanel);}
  function appearance(){
   const themes=el('div','ow-theme-cards');for(const [id,name]of [['classic','经典'],['paper','纸感'],['graphite','石墨']]){
    const b=btn('',()=>{document.querySelector(`button[data-theme="${id}"]`)?.click();root.sync();b.focus({preventScroll:true});},'ow-theme-card');b.dataset.preview=id;b.setAttribute('aria-pressed',String(core.snapshot().settings.theme===id));
@@ -104,14 +105,14 @@ export function preferencePanel({document,core,labels,keys,iconButton,aiEnabled,
   }body.append(themes);
   const resume=el('input');resume.type='checkbox';resume.dataset.resumeSubview='';resume.checked=core.snapshot().office.resumeSubview!==false;
   resume.onchange=()=>{if(!save('preferences',{resumeSubview:resume.checked}))resume.checked=core.snapshot().office.resumeSubview!==false;};
-  const resumeLabel=el('label','ow-toolbar');resumeLabel.append(resume,document.createTextNode('收起后继续上次浏览'));body.append(resumeLabel);
+  const resumeLabel=el('label','ow-toolbar');resumeLabel.append(resume,document.createTextNode(uiText('收起后继续上次浏览')));body.append(resumeLabel);
   const row=el('div','ow-toolbar');
   let deadline=0,draft=0;
   const toggle=btn('',()=>{
    const until=deadline>Date.now()?0:Date.now()+30*60000;
    if(save('preferences',{quietUntil:until})){closeEditor();syncQuiet();}
   });
-  const custom=btn('指定时间',()=>{
+  const custom=btn(uiText('指定时间'),()=>{
    const base=deadline>Date.now()?deadline:Date.now()+30*60000;
    input.value=clockText(base);draft=deadline>Date.now()?deadline:nextQuietDeadline(input.value);
    editor.hidden=false;custom.setAttribute('aria-expanded','true');syncQuiet();input.focus();
@@ -119,9 +120,9 @@ export function preferencePanel({document,core,labels,keys,iconButton,aiEnabled,
   custom.setAttribute('aria-expanded','false');
   const status=el('span','ow-muted');status.setAttribute('role','status');
   const editor=el('form','ow-quiet-editor ow-toolbar');editor.hidden=true;
-  const input=el('input');input.type='time';input.required=true;input.setAttribute('aria-label','勿扰结束时刻');
+  const input=el('input');input.type='time';input.required=true;input.setAttribute('aria-label',uiText('勿扰结束时刻'));
   const apply=el('button','ow-primary');apply.type='submit';
-  const cancel=btn('取消',()=>{closeEditor();custom.focus();},'ow-text-button');
+  const cancel=btn(uiText('取消'),()=>{closeEditor();custom.focus();},'ow-text-button');
   function closeEditor(){editor.hidden=true;custom.setAttribute('aria-expanded','false');}
   input.oninput=()=>{draft=nextQuietDeadline(input.value);syncQuiet();};
   editor.onsubmit=e=>{
@@ -130,7 +131,7 @@ export function preferencePanel({document,core,labels,keys,iconButton,aiEnabled,
    if(save('preferences',{quietUntil:draft})){closeEditor();syncQuiet();custom.focus();}
   };
   editor.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel.click();}};
-  editor.append(input,apply,cancel);row.append(toggle,custom,status,btn('计时与提醒',()=>core.settings()));body.append(row,editor);
+  editor.append(input,apply,cancel);row.append(toggle,custom,status,btn(uiText('计时与提醒'),()=>core.settings()));body.append(row,editor);
   function paintQuiet(now){
    const active=deadline>now;
    const label=active?'结束勿扰':'勿扰 30 分钟';
@@ -173,11 +174,11 @@ export function scheduleEditor({document,core,onSaved,wizard=false,rawDraft=null
  const remembered=wizard&&validRows(rawDraft?.remembered)?rawDraft.remembered.map(clone):weekly.map(clone);
  if(wizard)root.readDraft=()=>({weekly:weekly.map(clone),remembered:remembered.map(clone)});
  const asSeconds=slots=>slots.map(pair=>pair.map(shiftSeconds));
- const copy=el('details','ow-shift-copy'),switcher=el('summary','ow-text-button','复制作息'),controls=el('div','ow-toolbar');
+ const copy=el('details','ow-shift-copy'),switcher=el('summary','ow-text-button',uiText('复制作息')),controls=el('div','ow-toolbar');
  const source=el('select'),targets=el('div','ow-shift-targets'),targetChecks=new Map();
- source.setAttribute('aria-label','从哪一天复制');
+ source.setAttribute('aria-label',uiText('从哪一天复制'));
  for(const day of days){const opt=el('option','',names[day]);opt.value=day;source.append(opt);}
- const applyCopy=btn('应用',()=>{
+ const applyCopy=btn(uiText('应用'),()=>{
   const from=Number(source.value),selected=days.filter(d=>d!==from&&targetChecks.get(d).checked);
   if(!selected.length||!validWorkSlots(asSeconds(weekly[from])))return;
   lastCopy=new Map(selected.map(d=>[d,{slots:clone(weekly[d]),remembered:clone(remembered[d])}]));
@@ -185,17 +186,17 @@ export function scheduleEditor({document,core,onSaved,wizard=false,rawDraft=null
    if(weekly[d].length)remembered[d]=clone(weekly[d]);
    weekly[d]=clone(weekly[from]);
   }
-  copy.open=false;draw();switcher.focus();status.textContent='已复制到'+selected.map(d=>names[d]).join('、');
+  copy.open=false;draw();switcher.focus();status.textContent=uiText('已复制到')+selected.map(d=>names[d]).join('、');
  });
  let lastCopy=null;
- const undo=btn('撤销复制',()=>{
+ const undo=btn(uiText('撤销复制'),()=>{
   if(!lastCopy)return;
   for(const [day,previous] of lastCopy){weekly[day]=previous.slots;remembered[day]=previous.remembered;}
-  lastCopy=null;draw();switcher.focus();status.textContent='已撤销复制';
+  lastCopy=null;draw();switcher.focus();status.textContent=uiText('已撤销复制');
  },'ow-text-button');
  for(const day of days){
   const label=el('label'),check=el('input');check.type='checkbox';check.checked=day>=2&&day<=5;
-  check.setAttribute('aria-label','复制到'+names[day]);targetChecks.set(day,check);
+  check.setAttribute('aria-label',uiText('复制到')+names[day]);targetChecks.set(day,check);
   check.onchange=updateCopy;label.append(check,names[day]);targets.append(label);
  }
  function updateCopy(){
@@ -211,7 +212,7 @@ export function scheduleEditor({document,core,onSaved,wizard=false,rawDraft=null
  }
  function update(){
   const parsed=weekly.map(asSeconds);
-  summary.textContent=validWeeklySchedule(parsed)?'每周 '+shiftDuration(parsed.flat().reduce((n,[a,b])=>n+b-a,0)):'请完善作息时间';
+  summary.textContent=validWeeklySchedule(parsed)?uiText('每周 ')+shiftDuration(parsed.flat().reduce((n,[a,b])=>n+b-a,0)):uiText('请完善作息时间');
   for(const row of list.children){
    const day=Number(row.dataset.day),slots=parsed[day];
    row.querySelector('small').textContent=validWorkSlots(slots)?shiftDuration(slots.reduce((n,[a,b])=>n+b-a,0)):'—';
@@ -229,7 +230,7 @@ export function scheduleEditor({document,core,onSaved,wizard=false,rawDraft=null
   for(const day of days){
    const slots=weekly[day],row=el('section','ow-week-day');row.dataset.day=day;
    const head=el('div','ow-week-head'),label=el('label'),check=el('input');
-   check.type='checkbox';check.checked=slots.length>0;check.setAttribute('aria-label',names[day]+'上班');
+   check.type='checkbox';check.checked=slots.length>0;check.setAttribute('aria-label',names[day]+uiText('上班'));
    check.onchange=()=>{
     edited(day);
     if(check.checked)weekly[day]=clone(remembered[day].length?remembered[day]:defaults.slice(0,2));
@@ -241,7 +242,7 @@ export function scheduleEditor({document,core,onSaved,wizard=false,rawDraft=null
     const range=el('div','ow-time-range');
     for(const part of [0,1]){
      const input=el('input');input.type='text';input.inputMode='numeric';input.value=pair[part];input.placeholder=part?'18:30':'09:00';input.maxLength=5;input.required=true;
-     input.setAttribute('aria-label',names[day]+'时段'+(index+1)+(part?'结束':'开始'));
+     input.setAttribute('aria-label',names[day]+uiText('时段')+(index+1)+(part?uiText('结束'):uiText('开始')));
      input.oninput=()=>{pair[part]=input.value;edited(day);input.removeAttribute('aria-invalid');update();};
      input.onblur=()=>{
       const seconds=shiftSeconds(input.value);
@@ -251,23 +252,23 @@ export function scheduleEditor({document,core,onSaved,wizard=false,rawDraft=null
      range.append(input);if(!part)range.append(el('span','ow-muted','–'));
     }
     const remove=btn('×',()=>{edited(day);slots.splice(index,1);draw();focusDay(day,Math.min(index,slots.length-1));},'ow-text-button');
-    remove.setAttribute('aria-label',names[day]+'移除时段'+(index+1));remove.title='移除此时段';range.append(remove);row.append(range);
+    remove.setAttribute('aria-label',names[day]+uiText('移除时段')+(index+1));remove.title=uiText('移除此时段');range.append(remove);row.append(range);
    });
    if(slots.length&&slots.length<3){
-    const add=btn('+ 时段',()=>{
+    const add=btn(uiText('+ 时段'),()=>{
      const previous=shiftSeconds(slots.at(-1)[1]),suggested=defaults[slots.length];
      const start=Math.max(previous,shiftSeconds(suggested[0]));
      if(!Number.isFinite(start)||start>=86400)return;
      const end=Math.min(86400,Math.max(start+3600,shiftSeconds(suggested[1])));
      edited(day);slots.push([slotTime(start),slotTime(end)]);draw();focusDay(day,slots.length-1);
-    },'ow-text-button');add.dataset.addShift='';add.setAttribute('aria-label',names[day]+'添加时段');row.append(add);
+    },'ow-text-button');add.dataset.addShift='';add.setAttribute('aria-label',names[day]+uiText('添加时段'));row.append(add);
    }
    list.append(row);
   }
   update();
  }
  const tools=el('div','ow-shift-tools');tools.append(copy,undo);root.append(summary,tools,list);
- if(!wizard){const footer=el('div','ow-toolbar'),save=el('button','ow-primary','保存作息');save.type='submit';footer.append(save);root.append(footer);}
+ if(!wizard){const footer=el('div','ow-toolbar'),save=el('button','ow-primary',uiText('保存作息'));save.type='submit';footer.append(save);root.append(footer);}
  root.append(status);
  root.saveSchedule=()=>{
   const parsed=weekly.map(asSeconds);
@@ -278,13 +279,13 @@ export function scheduleEditor({document,core,onSaved,wizard=false,rawDraft=null
     const overlap=index>0&&start<parsed[day][index-1][1];
     if(Number.isFinite(start)&&Number.isFinite(end)&&end>start&&!overlap)continue;
     const field=fields[index*2+(!Number.isFinite(start)||overlap?0:1)];
-    status.textContent=names[day]+'第'+(index+1)+'段'+(overlap?'与上一段重叠':!Number.isFinite(start)||!Number.isFinite(end)?'时间格式应为 HH:MM':'结束须晚于开始，跨午夜请拆成两天');
+    status.textContent=names[day]+uiText('第')+(index+1)+uiText('段')+(overlap?uiText('与上一段重叠'):!Number.isFinite(start)||!Number.isFinite(end)?uiText('时间格式应为 HH:MM'):uiText('结束须晚于开始，跨午夜请拆成两天'));
     field.setAttribute('aria-invalid','true');field.focus();return false;
    }
   }
   const r=core.action('weekly-schedule',{weekly:parsed});
   if(!r.ok){status.textContent=r.error;return false;}
-  lastCopy=null;updateCopy();status.textContent='已保存';onSaved?.();return true;
+  lastCopy=null;updateCopy();status.textContent=uiText('已保存');onSaved?.();return true;
  };
  if(!wizard)root.onsubmit=e=>{e.preventDefault();root.saveSchedule();};
  draw();return root;

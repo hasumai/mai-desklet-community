@@ -1,3 +1,4 @@
+import { uiText } from './locale.mjs';
 const instructions={
  idle:'回车展开灵动岛，空格问 AI，M 移动，Esc 返回。',
  moving:'用方向键沿边微调，Shift 加方向键换边，回车完成，Esc 撤回。'
@@ -66,7 +67,7 @@ export function companionKeyboard({button,description,status,command,activate,av
   if(!active||!awaitingPosition||!Object.hasOwn(edges,edge)||!Number.isFinite(percent))return;
   awaitingPosition=false;
   const where=edges[edge]+' '+Math.min(100,Math.max(0,Math.round(percent)))+'%';
-  status.textContent=cancelled?'已撤回，停靠在'+where:'已停靠'+where;
+  status.textContent=cancelled?uiText('已撤回，停靠在')+where:uiText('已停靠')+where;
  }
  describe();
  return {get active(){return active;},get keyHeld(){return pendingKey!==null;},focus,keydown,keyup,position,

@@ -695,3 +695,23 @@ header time{top:50%;transform:translate(-50%,-50%);line-height:1}
 .office-shortcuts button:active,.tabs button:active{scale:.96}
 #previous:disabled,#next:disabled{visibility:hidden;pointer-events:none}
 .ow-canvas-node.ow-keyboard-moving{outline:2px dashed var(--accent);outline-offset:2px}
+
+/* The compact picker stays reachable on every card and expands to native language names. */
+.language-control{position:relative;display:inline-grid;place-items:center;flex:0 0 auto;min-width:24px;min-height:24px;color:inherit}
+.language-control>.ui-icon{width:16px;height:16px}
+.language-control select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.language-control:focus-within{outline:2px solid var(--accent);border-radius:5px}
+.setup-language{display:flex;justify-content:flex-start;gap:6px;margin:4px 0}
+.setup-language select{position:static;width:auto;opacity:1;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:3px}
+.usage-privacy{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.usage-privacy summary{cursor:pointer}
+.usage-privacy p{margin:.3em 0}
+
+:root:lang(ja){font-family:"Yu Gothic UI",Meiryo,"Noto Sans JP",sans-serif}
+.regional-settings{display:flex;flex-wrap:wrap;gap:6px 12px;margin:8px 0}
+.regional-settings label{display:grid;gap:3px;min-width:0}
+.regional-settings select{color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:5px;max-width:100%}
+.water-only .regional-settings label:not(:last-child){display:none}
+#quick-date-examples{display:block;color:var(--muted);font-size:.85em;line-height:1.3;overflow-wrap:anywhere}
+:lang(es) .dashboard-switch button,:lang(es) .dashboard-metric span,:lang(es) .quick-task-footer button,
+:lang(en) .dashboard-switch button{white-space:normal;line-height:1.15;min-width:0;overflow-wrap:break-word}

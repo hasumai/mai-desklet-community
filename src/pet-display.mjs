@@ -1,3 +1,4 @@
+import { uiText, uiLocale } from './locale.mjs';
 import {duetPanel} from './joint-play-ui.mjs';
 import {petGrowthPanel} from './pet-growth-panel.mjs';
 import {petRecallLabels} from './companion-timings.mjs';
@@ -36,7 +37,7 @@ function miniature(doc) {
   track.append(clock,pet,marker);screen.append(track);
   function paint(position) {
     const {x,y,edge,away}=positionOnScreen(position);
-    clock.textContent=doc.getElementById('compact-clock')?.textContent || new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+    clock.textContent=doc.getElementById('compact-clock')?.textContent || new Date().toLocaleTimeString(uiLocale(),{hour:'2-digit',minute:'2-digit'});
     screen.dataset.edge=edge;screen.dataset.away=String(away);
     const last=!away && position.last && Object.hasOwn(sides,position.last.edge)?positionOnScreen({...position.last,away:true}):null;
     marker.hidden=!last;
@@ -51,7 +52,7 @@ function miniature(doc) {
 
 export function petModePreview(doc,selected,choose) {
   const root=element(doc,'div','pet-mode-preview'),choices=element(doc,'div','pet-mode-choices'),mini=miniature(doc);
-  choices.setAttribute('role','group');choices.setAttribute('aria-label','显示模式');
+  choices.setAttribute('role','group');choices.setAttribute('aria-label',uiText('显示模式'));
   function set(mode,theme) {
     selected=mode;
     for(const control of choices.children)control.setAttribute('aria-pressed',String(control.dataset.petChoice===selected));
@@ -69,7 +70,7 @@ export function petModePreview(doc,selected,choose) {
 export function petSettingsPage({document:doc,desktop,core,onBackup}) {
   const root=element(doc,'section','pet-display-settings'),actions=element(doc,'div','pet-actions'),edgeRow=element(doc,'div','pet-edge-picker');
   const growth=core.petGrowth?petGrowthPanel(doc,core.petGrowth,onBackup):null;
-  root.id='pet-display-settings';root.setAttribute('aria-label','桌宠显示');
+  root.id='pet-display-settings';root.setAttribute('aria-label',uiText('桌宠显示'));
   const preview=petModePreview(doc,'top',mode=>change('choose',mode));
   const toggles=element(doc,'div','pet-checks'),transfer=element(doc,'div');
   transfer.id='pet-transfer';
@@ -80,15 +81,15 @@ export function petSettingsPage({document:doc,desktop,core,onBackup}) {
   for(const [id,label] of [['trial','试用 1 分钟'],['once','放出一次'],['keep','保留巡视'],['cancel','结束试用']]){
     const control=button(doc,label,()=>change(id));control.dataset.petAction=id;actions.append(control);buttons[id]=control;
   }
-  const edges=element(doc,'fieldset','pet-edges');edges.append(element(doc,'legend','','巡视边'),edgeRow);
+  const edges=element(doc,'fieldset','pet-edges');edges.append(element(doc,'legend','',uiText('巡视边')),edgeRow);
   for(const [edge,label] of Object.entries(sides)){
     const control=button(doc,label,()=>{
       if(!prefs)return;
       const selected=prefs.edges.includes(edge)?prefs.edges.filter(item=>item!==edge):[...prefs.edges,edge];
-      if(!selected.length){status.textContent='至少保留一条巡视边';return;}
+      if(!selected.length){status.textContent=uiText('至少保留一条巡视边');return;}
       change('import',{edges:selected});
     });
-    control.dataset.petEdge=edge;control.setAttribute('aria-label',label+'边');edgeRow.append(control);
+    control.dataset.petEdge=edge;control.setAttribute('aria-label',label+uiText('边'));edgeRow.append(control);
   }
   function toggle(key,label) {
     const row=element(doc,'label','pet-pref-toggle'),input=element(doc,'input');input.type='checkbox';input.dataset.petSetting=key;
@@ -97,21 +98,21 @@ export function petSettingsPage({document:doc,desktop,core,onBackup}) {
   }
   const work=toggle('workOnly','仅工作时段巡视'),fold=toggle('returnOnFold','收起后回到史莱姆');
   const officeTargets=element(doc,'fieldset','pet-office-targets'),targetRow=element(doc,'div','pet-mode-choices');
-  officeTargets.append(element(doc,'legend','','点击史莱姆打开'),targetRow);
+  officeTargets.append(element(doc,'legend','',uiText('点击史莱姆打开')),targetRow);
   const quietRow=element(doc,'label','pet-pref-toggle'),quiet=element(doc,'input');quiet.type='checkbox';quiet.dataset.petOfficeQuiet='';
-  quietRow.append(quiet,element(doc,'span','','专注时保持安静'));toggles.append(quietRow);
+  quietRow.append(quiet,element(doc,'span','',uiText('专注时保持安静')));toggles.append(quietRow);
   function renderOffice(){
     const opts=core.petOfficeOptions?.();if(!opts)return;
     quiet.checked=opts.quiet;
     for(const b of targetRow.children){
       const unavailable=b.dataset.recall==='project'&&!opts.project;
-      b.disabled=unavailable;b.title=unavailable?'先打开一个项目':'';
+      b.disabled=unavailable;b.title=unavailable?uiText('先打开一个项目'):'';
       b.setAttribute('aria-pressed',String(b.dataset.recall===(opts.target==='project'&&!opts.project?'assistant':opts.target)));
     }
   }
   function preference(key,value){
     const ok=core.setPetOfficeOption?.(key,value);renderOffice();
-    if(!ok)status.textContent='偏好未能保存';
+    if(!ok)status.textContent=uiText('偏好未能保存');
   }
   quiet.onchange=()=>preference('petFocusQuiet',quiet.checked);
   for(const [id,label] of Object.entries(petRecallLabels)){
@@ -124,7 +125,7 @@ export function petSettingsPage({document:doc,desktop,core,onBackup}) {
     const temp=next.temporary;
     buttons.trial.hidden=Boolean(temp)||next.mode==='stroll';buttons.once.hidden=buttons.trial.hidden;
     buttons.keep.hidden=temp!=='trial';buttons.cancel.hidden=!temp;
-    buttons.cancel.textContent=temp==='once'?'召回':'结束试用';
+    buttons.cancel.textContent=temp==='once'?uiText('召回'):uiText('结束试用');
     for(const control of edgeRow.children)control.setAttribute('aria-pressed',String(next.edges.includes(control.dataset.petEdge)));
     work.checked=next.workOnly;fold.checked=next.returnOnFold;renderOffice();
   }
@@ -135,7 +136,7 @@ export function petSettingsPage({document:doc,desktop,core,onBackup}) {
       const next=await desktop.petPreference(action,value);render(next);
       if((action==='trial'||action==='once')&&next.temporary===action&&active)core.foldPet?.();
     } catch(error) {
-      if(prefs)render(prefs);status.textContent=error.message||'未能保存';
+      if(prefs)render(prefs);status.textContent=error.message||uiText('未能保存');
     } finally {busy=false;root.removeAttribute('aria-busy');}
   }
   let activation=0;

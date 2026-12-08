@@ -1,3 +1,4 @@
+import { uiText } from './locale.mjs';
 import {actions} from './joint-play.mjs';
 const poses={
  hello:{rotate:'-10deg',scale:'1.08 .86'},knock:{translate:'0 2px',scale:'1.14 .72'},stretch:{scale:'.84 1.28'},breathe:{scale:'1.14 1.16'},
@@ -27,9 +28,9 @@ export function duetPlayer(doc,side){
 }
 export function duetPanel(doc,desktop){
  const details=doc.createElement('details'),title=doc.createElement('summary'),row=doc.createElement('div'),status=doc.createElement('output');
- title.textContent='一起玩';row.className='pet-actions';status.id='duet-status';status.setAttribute('aria-live','polite');
- const order=doc.createElement('button');order.type='button';order.className='ow-button';order.textContent='岛先来';order.setAttribute('aria-pressed','false');let first='island';
- order.onclick=()=>{first=first==='island'?'pet':'island';order.textContent=first==='pet'?'史莱姆先来':'岛先来';order.setAttribute('aria-pressed',String(first==='pet'));};row.append(order);
+ title.textContent=uiText('一起玩');row.className='pet-actions';status.id='duet-status';status.setAttribute('aria-live','polite');
+ const order=doc.createElement('button');order.type='button';order.className='ow-button';order.textContent=uiText('岛先来');order.setAttribute('aria-pressed','false');let first='island';
+ order.onclick=()=>{first=first==='island'?'pet':'island';order.textContent=first==='pet'?uiText('史莱姆先来'):uiText('岛先来');order.setAttribute('aria-pressed',String(first==='pet'));};row.append(order);
  details.id='duet-panel';
  let revision=-1,quiet=false,request=0;
  const controls=new Map();
@@ -38,12 +39,12 @@ export function duetPanel(doc,desktop){
   revision=state.revision;quiet=state.quiet;
   const active=state.phase!=='clear'&&Object.hasOwn(actions,state.key);
   const toggle=controls.get('quiet'),stop=controls.get('cancel');
-  toggle.disabled=false;toggle.textContent=quiet?'结束陪伴':'安静陪伴';
+  toggle.disabled=false;toggle.textContent=quiet?uiText('结束陪伴'):uiText('安静陪伴');
   toggle.setAttribute('aria-pressed',String(quiet));
   if(!active&&doc.activeElement===stop)toggle.focus({preventScroll:true});
   stop.hidden=!active;
-  title.textContent=quiet?'一起玩 · 安静陪伴中':'一起玩';
-  status.textContent=active?(state.actor==='pet'?'史莱姆':'岛')+(state.phase==='reply'?'回应':'先动')+' · '+actions[state.key].label:'';
+  title.textContent=quiet?uiText('一起玩 · 安静陪伴中'):uiText('一起玩');
+  status.textContent=active?(state.actor==='pet'?uiText('史莱姆'):uiText('岛'))+(state.phase==='reply'?uiText('回应'):uiText('先动'))+' · '+actions[state.key].label:'';
   return true;
  }
  async function control(key){
@@ -51,8 +52,8 @@ export function duetPanel(doc,desktop){
   try{
    const result=await desktop.duetControl(key,first);
    if(!result||ticket!==request)return;
-   if(paint(result.state)&&!result.accepted)status.textContent='当前互动正忙，请稍后再试';
-  }catch{if(ticket===request)status.textContent='暂时无法读取互动状态';}
+   if(paint(result.state)&&!result.accepted)status.textContent=uiText('当前互动正忙，请稍后再试');
+  }catch{if(ticket===request)status.textContent=uiText('暂时无法读取互动状态');}
  }
  for(const [key,label] of [...Object.entries(actions).filter(([k])=>k!=='wake').map(([k,v])=>[k,v.label]),['cancel','停止动作']]){
   const b=doc.createElement('button');b.type='button';b.className='ow-button';b.textContent=label;
@@ -65,7 +66,7 @@ export function duetPanel(doc,desktop){
   const end=doc.defaultView.islandMeetingPrivacy?.().breakRemaining,left=end?end-Date.now():Infinity;
   for(const key of ['breathe','stretch']){
    const control=controls.get(key),short=left<=(key==='breathe'?2120:1820);
-   control.textContent=short?'眨眼 · 短回合':actions[key].label;
+   control.textContent=short?uiText('眨眼 · 短回合'):actions[key].label;
    control.hidden=short&&key==='stretch';control.disabled=left<900;
   }
  };
