@@ -715,3 +715,19 @@ header time{top:50%;transform:translate(-50%,-50%);line-height:1}
 #quick-date-examples{display:block;color:var(--muted);font-size:.85em;line-height:1.3;overflow-wrap:anywhere}
 :lang(es) .dashboard-switch button,:lang(es) .dashboard-metric span,:lang(es) .quick-task-footer button,
 :lang(en) .dashboard-switch button{white-space:normal;line-height:1.15;min-width:0;overflow-wrap:break-word}
+
+.recovery-list { display:grid; gap:.5rem; overflow:auto; max-height:55vh; }
+.recovery-row,.habit-form { display:flex; align-items:center; gap:.5rem; }
+.recovery-row span { flex:1; overflow-wrap:anywhere; }
+.habit-form { flex-wrap:wrap; }
+.habit-form label { display:inline-flex; align-items:center; gap:.3em; }
+.habit-form input[type=number] { width:5em; }
+.habit-form input[type=text] { width:9em; }
+:where(button,input,select,textarea,summary,[tabindex]):focus-visible { outline:2px solid var(--accent,#62aaff); outline-offset:2px; }
+@media (forced-colors:active) {
+  .island,.panel,dialog,.task-sheet,.meeting-desk,.week-task,.priority-card { background:Canvas; color:CanvasText; border:1px solid CanvasText; }
+  button,input,textarea,select,summary { border:1px solid ButtonText; }
+  :is(button,input,select,textarea,summary,[tabindex]):focus-visible { outline:3px solid Highlight !important; outline-offset:1px; }
+  [aria-pressed=true],[aria-selected=true],input:checked { border:2px solid Highlight; }
+  svg.ui-icon { stroke:currentColor; }
+}

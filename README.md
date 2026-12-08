@@ -4,7 +4,7 @@
 
 MAI Desklet keeps your task list, focus timer and daily timeline in a small panel at the top of your Windows desktop. Queue up your work in the morning, start a timer for the next task, and see what you finished at the end of the day. If you prefer a desktop pet, a slime can wander along the edge of your screen and open the panel wherever it stops.
 
-**[Download the Windows x64 beta](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.196)** · [All releases](https://github.com/hasumai/mai-desklet-community/releases) · [Feedback and issues](https://github.com/hasumai/mai-desklet-community/issues)
+**[Download the Windows x64 beta](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.197)** · [All releases](https://github.com/hasumai/mai-desklet-community/releases) · [Feedback and issues](https://github.com/hasumai/mai-desklet-community/issues)
 
 ![Daily dashboard with focus sessions and task completions on the left and a chronological list on the right](docs/media/today-en.png)
 
@@ -14,11 +14,13 @@ The app offers English, Japanese, Spanish and Simplified Chinese. It follows a s
 
 [Getting started](#getting-started) · [Planning and reviews](#planning-and-reviews) · [Desktop controls](#desktop-controls) · [Backup and transfer](#backup-and-transfer) · [Common questions](#common-questions) · [Run from source](#run-from-source)
 
+Use quick capture for recurring tasks such as `every Monday Write report`. Windows can notify you about deadlines, scheduled starts, focus completions and health breaks. Restore deleted tasks from Trash and compare task estimates with total focus time in the weekly review. Backups support password encryption. The tray can check for updates and export optional diagnostics.
+
 ## Getting started
 
 The system region sets the first day of the week and the date and time format. In Settings, you can choose Sunday or Monday, a 12- or 24-hour clock, and ml or US fl oz. Local TXT and newly generated AI weekly reports follow the interface language.
 
-1. On the download page, expand **Assets** and choose `MAI-Desklet-0.3.0-beta.196-Setup-x64.exe`. The installer runs on Windows 10/11 x64. Launch **MAI Desklet** from Start. The installed app runs independently of Node.js or a terminal.
+1. On the download page, expand **Assets** and choose `MAI-Desklet-0.3.0-beta.197-Setup-x64.exe`. The installer runs on Windows 10/11 x64. Launch **MAI Desklet** from Start. The installed app runs independently of Node.js or a terminal.
 2. Choose **Set up later (稍后设置)** to skip the welcome screen. Hover over or click the top panel to expand it. Click the name in its upper-left corner to switch cards.
 3. Press `Ctrl + Alt + Q` and try `tomorrow 3pm Review the slides` or `next Friday Submit expenses`. Check the date and time in the preview before saving. With no prefix, the task is due today.
 4. Find the new task in **Tasks (待办清单)**. Open the dashboard using the icon at the top right and choose **Task priorities (待办优先级)**. Once you check off the task in your list, its completion appears in **Today's timeline (今日轨迹)**.
@@ -29,8 +31,8 @@ The system region sets the first day of the week and the date and time format. I
 This beta installer is unsigned. Download the matching `.sha256` file from the same release. Run these commands in your downloads folder and compare the two hashes. Letter case does not matter.
 
 ```powershell
-(Get-FileHash .\MAI-Desklet-0.3.0-beta.196-Setup-x64.exe -Algorithm SHA256).Hash
-Get-Content .\MAI-Desklet-0.3.0-beta.196-Setup-x64.exe.sha256
+(Get-FileHash .\MAI-Desklet-0.3.0-beta.197-Setup-x64.exe -Algorithm SHA256).Hash
+Get-Content .\MAI-Desklet-0.3.0-beta.197-Setup-x64.exe.sha256
 ```
 
 </details>
@@ -54,7 +56,7 @@ In **Focus (番茄专注)**, select a task and start a countdown or a stopwatch.
 
 On a new Windows profile, recording starts with the app. About every two seconds the sampler checks the foreground process. It stores the process name and interval start and end times. Idle intervals have no app name. The sampler does not capture window titles, websites, keystrokes or screen images.
 
-Records stay on this PC in `%APPDATA%\IslandDesktopBeta\usage\usage.sqlite`. A custom profile stores them under its own `usage\` folder. They have no automatic expiration. In **App usage → Recording settings**, you can change the idle threshold (5 minutes by default) or exclude process names. Exclusions apply to future collection. Older records still appear in a full CSV export. To erase previous records and stop collecting new ones, pause recording, then clear the history and confirm. Previously exported CSV files remain wherever you saved them.
+Records stay on this PC in `%APPDATA%\IslandDesktopBeta\usage\usage.sqlite`. A custom profile stores them under its own `usage\` folder. Leave retention blank for unlimited history, or set 1–3650 days. Older records are removed immediately and then hourly, even when recording is paused. In **App usage → Recording settings**, you can change the idle threshold (5 minutes by default) or exclude process names. Exclusions apply to future collection. Older records still appear in a full CSV export. To erase previous records and stop collecting new ones, pause recording, then clear the history and confirm. Previously exported CSV files remain wherever you saved them.
 
 ## Desktop controls
 

@@ -1,7 +1,7 @@
 import { uiLocale } from './locale.mjs';
 // Collector-independent usage contract. No operating-system data is collected here.
 export function usagePreferences(raw = {}) {
-  return {idleMinutes:[3,5,10].includes(raw?.idleMinutes)?raw.idleMinutes:5,
+  return {...(Number.isInteger(raw?.retentionDays)&&raw.retentionDays>=1&&raw.retentionDays<=3650?{retentionDays:raw.retentionDays}:{}),idleMinutes:[3,5,10].includes(raw?.idleMinutes)?raw.idleMinutes:5,
     excludedApps:[...new Set((Array.isArray(raw?.excludedApps)?raw.excludedApps:[]).filter(v=>typeof v==='string').map(v=>v.trim().slice(0,80)).filter(Boolean))].slice(0,100)};
 }
 const appName = value => typeof value==='string'?value.replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,80):'';

@@ -8,7 +8,7 @@ export function createBackup({document,core,api,onRestored=()=>{}}){
  const feedback=kind=>window.dispatchEvent(new window.CustomEvent('island-workspace-feedback',{detail:{kind,source:'backup'}}));
  const node=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;};
  const button=(text,fn,primary=false)=>{const b=node('button',primary?'ow-button ow-primary':'ow-button',text);b.type='button';b.disabled=busy;b.addEventListener('click',fn);return b;};
- let step='';
+ let step='',protect=false,unlockToken='',password='',repeatPassword='',unlockPassword='';
  const progress={open:uiText('正在读取备份…'),checkpoint:uiText('正在读取副本…'),preview:uiText('正在预览…'),apply:uiText('正在应用恢复…'),finish:uiText('正在完成恢复…'),rollback:uiText('正在撤回附件…'),cancel:uiText('正在取消恢复…'),export:uiText('正在保存备份…'),exportPreview:uiText('正在准备预览…')};
  const announce=node('span','sr-only');announce.setAttribute('role','status');
  function setStep(key){
@@ -148,7 +148,7 @@ export function createBackup({document,core,api,onRestored=()=>{}}){
  function selectGrowthOnly(){
   discardExport();exportScopes=Object.fromEntries(Object.keys(labels).map(k=>[k,k==='growth']));draw();
  }
- const open=checkpoint=>async()=>{const r=await api.backupOpen({checkpoint});if(r.cancelled)return;candidate=r;plan=null;mode='merge';conflict='local';scopes={...r.summary.scopes};};
+ const open=(checkpoint,unlock=false)=>async()=>{const r=await api.backupOpen(unlock?{unlockToken,password:unlockPassword}:{checkpoint});if(r.cancelled)return;unlockPassword='';unlockToken=r.unlockToken||'';if(unlockToken){candidate=null;plan=null;return;}candidate=r;plan=null;mode='merge';conflict='local';scopes={...r.summary.scopes};};
  async function cancelCandidate(){
   await api.backupCancel();candidate=null;plan=null;
  }
@@ -166,6 +166,7 @@ export function createBackup({document,core,api,onRestored=()=>{}}){
  }
  async function apply(){
   if(!plan)return;
+  if(plan.office&&mode==='replace'&&!window.confirm(uiText('确认替换所选资料？可从恢复前副本撤销。')))return;
   if(plan.growth&&JSON.stringify(core.petGrowth.previewImport(candidate.growth))!==JSON.stringify(plan.growth)){
    plan=null;throw Error('本机成长已变化，请重新预览');
   }
@@ -188,17 +189,19 @@ export function createBackup({document,core,api,onRestored=()=>{}}){
   if(exportPreview){
    const result=await api.backup({saveToken:exportPreview.token});if(result.expired){discardExport();throw Error('导出预览已过期，请重新预览');}if(!result.ok)return;discardExport();
   }else{
+   if(protect&&(!password||password!==repeatPassword))throw Error(uiText('请两次输入相同的备份口令'));
    const withGrowth=exportScopes.growth;
    const result=await api.backup({state:hasOffice(exportScopes)?snapshotWithPreferences():{},scopes:exportScopes,
-    ...(withGrowth?{growth:core.petGrowth.exportData(),prepare:true}:{})});
+    ...(protect?{password}:{}),...(withGrowth?{growth:core.petGrowth.exportData(),prepare:true}:{})});
    if(withGrowth){watchPrepared(result);return;}if(!result.ok)return;
   }
-  core.toast(uiText('备份已保存'));feedback('success');
+  password='';repeatPassword='';core.toast(uiText('备份已保存'));feedback('success');
  }
+ function secret(label,value,change){const row=node('label','ow-field'),box=node('input','');box.type='password';box.autocomplete='off';box.maxLength=256;box.value=value;box.disabled=busy;box.oninput=()=>change(box.value);row.append(node('span','',uiText(label)),box);return row;}
  function draw(){if(!host)return;const presetsOpen=host.querySelector('.ow-scope-presets')?.open,lastResultOpen=host.querySelector('.ow-backup-last-result')?.open,active=document.activeElement,inside=host.contains(active),strategyKey=inside?active.dataset.strategy:null,label=inside?active.getAttribute('aria-label'):null,scope=inside?active.dataset.scope:null,scopeGroup=scope?[...host.querySelectorAll(`[data-scope="${scope}"]`)].indexOf(active):-1,buttonText=inside&&active.tagName==='BUTTON'?active.textContent:null,scroller=host.closest('.ow-body'),scroll=scroller?.scrollTop;if(!announce.parentNode)host.append(announce);
   for(const child of [...host.children])if(child!==announce)child.remove();
   host.append(node('h3','sr-only',uiText('备份与恢复')));
-  if(error){const message=node('p','ow-backup-error',error);message.setAttribute('role','alert');host.append(message);}
+  if(error){const message=node('p','ow-backup-error',uiText(error));message.setAttribute('role','alert');host.append(message);}
   if(pendingFinish){host.append(node('p','ow-muted',pendingFinish.commit?uiText('资料已恢复，正在等待完成收尾。'):uiText('资料未替换，需要撤回临时附件。')),action(pendingFinish.commit?'finish':'rollback',uiText('重试收尾'),finishPending,true));return;}
   const exp=node('section','ow-backup-section');
   exp.append(node('h4','',uiText('导出范围')),choices(exportScopes,Object.fromEntries(Object.keys(labels).map(k=>[k,k!=='growth'||!!core.petGrowth])),discardExport));
@@ -214,6 +217,8 @@ export function createBackup({document,core,api,onRestored=()=>{}}){
   }
   const saveButton=action(exportScopes.growth&&!exportPreview?'exportPreview':'export',exportScopes.growth&&!exportPreview?uiText('预览导出'):uiText('保存备份'),saveExport,true);
   if(!hasOffice(exportScopes)&&!exportScopes.growth){saveButton.disabled=true;saveButton.title=uiText('至少选择一类资料');}
+  const option=node('label','ow-backup-scope'),toggle=node('input','');toggle.type='checkbox';toggle.checked=protect;toggle.disabled=busy;toggle.onchange=()=>{protect=toggle.checked;password='';repeatPassword='';discardExport();draw();};option.append(toggle,node('span','',uiText('使用口令加密备份')));exp.append(option);
+  if(protect&&!exportPreview)exp.append(secret('备份口令',password,v=>password=v),secret('再次输入口令',repeatPassword,v=>repeatPassword=v));
   const exportActions=node('div','ow-toolbar'),presets=node('details','ow-scope-presets');
   presets.open=!!presetsOpen;
   const remember=button(uiText('记住范围'),savePreset);remember.disabled=busy||saveButton.disabled;
@@ -221,6 +226,7 @@ export function createBackup({document,core,api,onRestored=()=>{}}){
   if(preset)presets.append(button(uiText('使用常用范围'),applyPreset));
   exportActions.append(saveButton,presets);exp.append(exportActions);host.append(exp);
   const imp=node('section','ow-backup-section'),tools=node('div','ow-toolbar');tools.append(action('open',uiText('选择备份'),open(false)));if(checkpoint)tools.append(action('checkpoint',uiText('恢复前副本'),open(true)));imp.append(node('h4','',uiText('恢复资料')),tools);
+  if(unlockToken)imp.append(secret('备份口令',unlockPassword,v=>unlockPassword=v),action('unlock',uiText('解锁备份'),open(false,true)));
   if(lastResult){
    const detail=node('details','ow-backup-last-result');detail.open=!!lastResultOpen;
    detail.append(node('summary','',uiText('上次恢复')),node('p','ow-muted',uiText('所选备份内容 · ')+lastResult));imp.append(detail);

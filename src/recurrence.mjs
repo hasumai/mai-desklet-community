@@ -1,3 +1,4 @@
+import {uiLocale,uiText} from './locale.mjs';
 // Mainland China, State Council notices 国办发明电〔2025〕7号 and 〔2026〕10号.
 const holidays = {
   2026: [[101,103],[215,223],[404,406],[501,505],[619,621],[925,927],[1001,1007]],
@@ -25,10 +26,11 @@ export function ruleWeekdays(rule){
 }
 export function validRule(rule) {
   if(!rule||typeof rule!=='object')return false;
+  if(rule.startDate!==undefined&&!isValidDateKey(rule.startDate)||rule.dueTime!==undefined&&(typeof rule.dueTime!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(rule.dueTime))||rule.calendarDays!==undefined&&typeof rule.calendarDays!=='boolean')return false;
   if(rule.endDate!==undefined&&!isValidDateKey(rule.endDate))return false;
   if(rule.interval!==undefined&&!(rule.unit==='week'&&rule.interval===2))return false;
   if(rule.interval===2&&(!isValidDateKey(rule.anchor)||(rule.endDate&&rule.endDate<rule.anchor)))return false;
-  if(rule.unit==='day')return true;
+  if(rule.unit==='day'||rule.unit==='calendar-day')return true;
   if(rule.unit==='month')return Number.isInteger(rule.on)&&rule.on>=1&&rule.on<=31;
   const days=ruleWeekdays(rule);
   return days.length>0&&days.length<=7&&new Set(days).size===days.length&&days.every(d=>Number.isInteger(d)&&d>=0&&d<=6);
@@ -38,17 +40,24 @@ function mondayStamp(date){
   return noon-((new Date(noon).getUTCDay()+6)%7)*86400000;
 }
 export function matchesRuleDate(rule,date){
+  if(rule.startDate&&date<rule.startDate)return false;
   if(rule.endDate&&date>rule.endDate)return false;
   if(rule.unit==='month')return Number(date.slice(8))===rule.on;
-  if(rule.unit==='day')return true;
+  if(rule.unit==='day'||rule.unit==='calendar-day')return true;
   if(!ruleWeekdays(rule).includes(new Date(date+'T12:00:00Z').getUTCDay()))return false;
   if(rule.interval!==2)return true;
   return date>=rule.anchor&&(mondayStamp(date)-mondayStamp(rule.anchor))%(14*86400000)===0;
 }
 export function ruleLabel(rule={unit:'day'}) {
-  if(rule.unit==='month')return '每月'+rule.on+'日';
-  if(rule.unit!=='week')return '每个工作日';
+  if(rule.unit==='calendar-day')return uiText('每天');
+  if(rule.unit==='month')return uiText('每月{0}日',rule.on);
+  if(rule.unit!=='week')return uiText('每个工作日');
   const days=ruleWeekdays(rule);
+  if(uiLocale()!=='zh-CN'){
+    const format=new Intl.DateTimeFormat(uiLocale(),{weekday:'short',timeZone:'UTC'});
+    const names=weekOrder.filter(d=>days.includes(d)).map(d=>format.format(Date.UTC(2023,0,1+d)));
+    return uiText(rule.interval===2?'每两周 {0}':'每周 {0}',names.join(', '));
+  }
   return (rule.interval===2?'隔周':'每周')+weekOrder.filter(d=>days.includes(d)).map(d=>'日一二三四五六'[d]).join('、');
 }
 

@@ -13,7 +13,7 @@ const { ImageService } = require('./images/service.cjs');
 const { OfficeService } = require('./office-service.cjs');
 const { WeatherService } = require('./weather-service.cjs');
 const { AssistantShortcut } = require('./assistant-shortcut.cjs');
-let assistantShortcut,petTrace,relayLife,gestureGate;
+let maintenance,assistantShortcut,petTrace,relayLife,gestureGate;
 let office, weather;
 const { FileShelfService } = require('./file-shelf.cjs');
 const {fusionTiming}=require('../src/fusion-timing.mjs');
@@ -263,6 +263,7 @@ function menu() {
       ...topology.displays().map(display => ({ label: `${topology.description(display.id).menu}${display.id === topology.primaryId() ? menuText('（主屏）') : ''}`, type: 'radio', checked: appearance.displayId === display.id, click: () => updateAppearance({displayId: display.id}) }))
     ] },
     { type: 'separator' },
+    ...(maintenance?maintenance.menu():[]),
     { label: '退出', click: () => { quitting = true; app.quit(); } }
   ];
   function localize(item) {
@@ -273,7 +274,7 @@ function menu() {
   return Menu.buildFromTemplate(items);
 }
 if (hasLock) {
-  app.setAppUserModelId('local.island.desktop');
+  app.setAppUserModelId('local.island.desktop.beta');
   app.on('second-instance', show);
   app.whenReady().then(() => {
     const languageFile=path.join(app.getPath('userData'),'ui-language.json');
@@ -430,7 +431,7 @@ if (hasLock) {
     });
     ipcMain.on('island:meeting-policy',(event,p)=>{
       if(!trusted(event)||!p||typeof p!=='object')return;
-      companion?.meeting?.({guest:p.guest===true,presentation:p.presentation===true,hidePreview:p.hidePreview===true,quietUntil:Number(p.quietUntil)||0,reminder:['water-due','schedule-due','focus-complete','rest-complete','weather-due'].includes(p.reminder)?p.reminder:'',profile:['A','B','C'].includes(p.profile)?p.profile:'A',favorites:Array.isArray(p.favorites)?p.favorites.filter(x=>['hello','blink','breathe'].includes(x)):[],shown:typeof p.shown==='string'?p.shown.slice(0,80):'',breakRemaining:Number(p.breakRemaining)||0,greeting:p.greeting===true});
+      companion?.meeting?.({guest:p.guest===true,presentation:p.presentation===true,hidePreview:p.hidePreview===true,quietUntil:Number(p.quietUntil)||0,reminder:['water-due','schedule-due','focus-complete','rest-complete','weather-due','task-due','habit-due'].includes(p.reminder)?p.reminder:'',profile:['A','B','C'].includes(p.profile)?p.profile:'A',favorites:Array.isArray(p.favorites)?p.favorites.filter(x=>['hello','blink','breathe'].includes(x)):[],shown:typeof p.shown==='string'?p.shown.slice(0,80):'',breakRemaining:Number(p.breakRemaining)||0,greeting:p.greeting===true});
     });
     ipcMain.on('island:pet-traits',(event,p)=>{
       if(!trusted(event)||!p||![p.affinity,p.growth].every(v=>Number.isFinite(v)&&v>=0&&v<=1)||!['classic','paper','graphite'].includes(p.theme))return;
@@ -517,6 +518,9 @@ if (hasLock) {
       placeWindow();win.showInactive();
     });
     win.loadFile(entry);
+    maintenance=require('./maintenance.cjs').createMaintenance({app,net:require('electron').net,dialog,getWindow:()=>win,translate:menuText,changed:()=>tray?.setContextMenu(menu())});
+    win.webContents.on('render-process-gone',()=>maintenance.record('renderer-exit'));
+    win.on('unresponsive',()=>maintenance.record('renderer-unresponsive'));win.on('responsive',()=>maintenance.record('renderer-responsive'));
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'tray.png')));
     tray.setToolTip(menuText('Island Desktop · Ctrl+Shift+Space 显示 / 隐藏'));
     tray.setContextMenu(menu());
@@ -615,12 +619,12 @@ if (hasLock) {
       const note = new Notification({ title: payload.title.slice(0, 80), body: payload.body.slice(0, 220),
         icon: path.join(__dirname, '..', 'assets', 'icon.png'), silent: false });
       const type=payload.type,at=payload.at;
-      const known=['focus-complete','rest-complete','water-due','weather-due','schedule-due'].includes(type)&&Number.isSafeInteger(at);
-      note.on('click',known?()=>openEntry('island:reminder-open',{type,at}):show);
+      const known=['focus-complete','rest-complete','water-due','weather-due','schedule-due','task-due','habit-due'].includes(type)&&Number.isSafeInteger(at);
+      note.on('click',known?()=>openEntry('island:reminder-open',{type,at,...(typeof payload.id==='string'&&payload.id.length<=240?{id:payload.id}:{})}):show);
       note.show();
     });
   });
-  app.on('before-quit', () => { quitting = true; clearInterval(spaceTimer);gestureGate?.cancel();petPreferences?.close(); presence?.close();clearTimeout(displayTimer);companion?.close();petTrace?.finish(); avoidance?.close(); assistantShortcut?.close(); clearTimeout(dashboardResizeTimer); quota?.disconnect(); removeQuotaIpc?.(); removeUsageIpc?.(); usage?.close(); pictures?.close(); fileShelf?.close(); office?.close(); weather?.close(); });
+  app.on('before-quit', () => { quitting = true; maintenance?.close(); clearInterval(spaceTimer);gestureGate?.cancel();petPreferences?.close(); presence?.close();clearTimeout(displayTimer);companion?.close();petTrace?.finish(); avoidance?.close(); assistantShortcut?.close(); clearTimeout(dashboardResizeTimer); quota?.disconnect(); removeQuotaIpc?.(); removeUsageIpc?.(); usage?.close(); pictures?.close(); fileShelf?.close(); office?.close(); weather?.close(); });
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('window-all-closed', () => { if (quitting) app.quit(); });
 }

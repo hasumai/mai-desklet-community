@@ -13,7 +13,7 @@ function registerUsageIpc({ ipcMain, getWindow, entryURL, service, dialog, write
     snapshot: { valid: a => !a.length, run: () => service.getSnapshot() },
     pauseBriefly: { valid: args => !args.length, run: () => service.pauseBriefly() },
     enabled: { valid: a => a.length === 1 && typeof a[0] === 'boolean', run: value => service.setEnabled(value) },
-    configure: { valid: a => a.length === 1 && a[0] && [3, 5, 10].includes(a[0].idleMinutes) && Array.isArray(a[0].excludedApps) && a[0].excludedApps.length <= 100 && a[0].excludedApps.every(v => typeof v === 'string' && v.length <= 80), run: prefs => service.configure(prefs) },
+    configure: { valid: a => a.length === 1 && a[0] && (a[0].retentionDays===undefined || Number.isInteger(a[0].retentionDays)&&a[0].retentionDays>=1&&a[0].retentionDays<=3650) && [3, 5, 10].includes(a[0].idleMinutes) && Array.isArray(a[0].excludedApps) && a[0].excludedApps.length <= 100 && a[0].excludedApps.every(v => typeof v === 'string' && v.length <= 80), run: prefs => service.configure(prefs) },
     clear: { valid: a => a.length === 1 && a[0] === 'clear-usage-history', run: () => service.clearHistory() },
     export: { valid: a => !a.length||a.length===1&&validSelection(a[0]), run: async selection => {
       if (exporting) return { cancelled: true };

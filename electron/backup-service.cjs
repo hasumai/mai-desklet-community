@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url'),{randomUUID,createHash}=require('node:crypto');
 const {gzipSync,gunzipSync}=require('node:zlib');
+const backupCrypto=require('./backup-crypto.cjs');
 const growthModel=()=>import(pathToFileURL(path.join(__dirname,'../src/pet-growth.mjs')).href);
 const hasOffice=scopes=>['tasks','settings','finance','history'].some(k=>scopes?.[k]===true);
 const LIMIT=200*1024*1024,FILE_LIMIT=20*1024*1024;
@@ -28,11 +29,11 @@ class BackupService{
  }
  async export(p){
   if(p?.discardToken){this.discardExport(p.discardToken);return {ok:true};}
-  let bytes,compressed=false,summary;
+  let bytes,compressed=false,locked=false,summary;
   if(p?.saveToken){
    const pending=this.exportPreview;
    if(!pending||pending.token!==p.saveToken)return {expired:true};
-   ({bytes,compressed}=pending);
+   ({bytes,compressed,locked}=pending);
   }else{
    const includesGrowth=p?.scopes?.growth===true;
    const data=includesGrowth&&!hasOffice(p.scopes)?{app:'island-office-backup',version:2,exportedAt:Date.now(),scopes:{tasks:false,settings:false,finance:false,history:false,attachments:false},state:{version:2},attachments:[]}:await this.envelope(p?.state,p?.scopes);
@@ -47,22 +48,30 @@ class BackupService{
    if(bytes.length>LIMIT)throw Error('备份超过 200 MB');
    compressed=includesGrowth&&!hasOffice(data.scopes);
    if(compressed)bytes=gzipSync(bytes);
+   if(p.password!==undefined){bytes=await backupCrypto.seal(bytes,p.password);locked=true;}
    if(p.prepare){
     this.discardExport(this.exportPreview?.token);
     const token=randomUUID(),timer=setTimeout(()=>this.discardExport(token),5*60000);
-    timer.unref();this.exportPreview={token,bytes,compressed,timer};
+    timer.unref();this.exportPreview={token,bytes,compressed,locked,timer};
     return {token:this.exportPreview.token,bytes:bytes.length};
    }
   }
-  const ext=compressed?'gz':'json',filename=compressed?'Island-Growth-':'Island-Backup-';
+  const ext=locked?'maibak':compressed?'gz':'json',filename=compressed?'Island-Growth-':'Island-Backup-';
   const result=await this.owner.e.dialog.showSaveDialog(this.owner.getWindow(),{defaultPath:filename+new Date().toISOString().slice(0,10)+'.'+ext,filters:[{name:'灵动岛备份',extensions:[ext]}]});
   if(result.canceled)return {cancelled:true};
   atomic(result.filePath,bytes);if(p?.saveToken)this.discardExport(p.saveToken);return {ok:true,...(summary?{summary}:{})};
  }
  async open(p={}){
   if(this.plan?.applied||this.plan?.pending)throw Error('正在完成恢复，请稍后');let file;
-  if(p.checkpoint===true)file=this.checkpoint;else{const result=await this.owner.e.dialog.showOpenDialog(this.owner.getWindow(),{properties:['openFile'],filters:[{name:'灵动岛备份',extensions:['json','gz']}]});if(result.canceled)return {cancelled:true};file=result.filePaths[0];}
-  if(!fs.existsSync(file))throw Error('尚无恢复前副本');if(fs.statSync(file).size>LIMIT)throw Error('备份超过 200 MB');let data;try{const bytes=fs.readFileSync(file);data=JSON.parse((bytes[0]===31&&bytes[1]===139?gunzipSync(bytes,{maxOutputLength:LIMIT}):bytes).toString('utf8'));}catch{throw Error('备份文件无法读取');}
+  if(p.unlockToken){if(!this.lockedFile||p.unlockToken!==this.lockedFile.token)throw Error('请重新选择备份');file=this.lockedFile.file;}
+  else if(p.checkpoint===true){this.lockedFile=null;file=this.checkpoint;}else{this.lockedFile=null;const result=await this.owner.e.dialog.showOpenDialog(this.owner.getWindow(),{properties:['openFile'],filters:[{name:'灵动岛备份',extensions:['json','gz','maibak']}]});if(result.canceled)return {cancelled:true};file=result.filePaths[0];}
+  if(!fs.existsSync(file))throw Error('尚无恢复前副本');if(fs.statSync(file).size>LIMIT+backupCrypto.overhead)throw Error('备份超过 200 MB');let bytes=fs.readFileSync(file);
+  if(backupCrypto.encrypted(bytes)){
+   if(!p.unlockToken){this.lockedFile={token:randomUUID(),file};this.candidate=null;this.plan=null;return {unlockToken:this.lockedFile.token};}
+   bytes=await backupCrypto.unseal(bytes,p.password);
+   if(this.lockedFile?.token!==p.unlockToken)throw Error('请重新选择备份');
+  }
+  if(bytes.length>LIMIT)throw Error('备份超过 200 MB');let data;try{data=JSON.parse((bytes[0]===31&&bytes[1]===139?gunzipSync(bytes,{maxOutputLength:LIMIT}):bytes).toString('utf8'));}catch{throw Error('备份文件无法读取');}
   if(data?.app!=='island-office-backup'||![1,2].includes(data.version)||!Array.isArray(data.attachments))throw Error('不是有效的灵动岛备份');
   const m=await model(),scopes=data.version===1?{...m.ALL_SCOPES}:data.scopes?.growth===true&&!hasOffice(data.scopes)?{tasks:false,settings:false,finance:false,history:false,attachments:false}:m.backupScopes(data.scopes);
   if(data.version===2){const {checksum,...payload}=data;if(typeof checksum!=='string'||hash(JSON.stringify(payload))!==checksum)throw Error('备份校验不一致，未修改本机资料');}
@@ -77,7 +86,7 @@ class BackupService{
   for(const a of data.attachments){if(!a||!validId(a.id)||seen.has(a.id)||typeof a.data!=='string'||a.data.length>Math.ceil(FILE_LIMIT*4/3)+4||!/^[A-Za-z0-9+/]*={0,2}$/.test(a.data))throw Error('备份附件不完整');const bytes=Buffer.from(a.data,'base64');if(!bytes.length||bytes.length>FILE_LIMIT||a.size!==bytes.length||bytes.toString('base64')!==a.data||(data.version===2&&hash(bytes)!==a.sha256))throw Error('附件校验失败');seen.add(a.id);attachments.push({id:a.id,name:safeName(a.name),type:String(a.type||'').slice(0,100),bytes,size:bytes.length});}
   if((data.state.todos||[]).some(t=>(t.attachments||[]).some(id=>!seen.has(id))))throw Error('备份缺少任务附件');
   const summary=office?m.backupSummary(data.state,scopes):{tasks:0,projects:0,ledger:0,focus:0,attachments:0,scopes};summary.scopes={...summary.scopes,growth:!!growth};
-  this.plan=null;this.candidate={token:randomUUID(),state:data.state,scopes,attachments};return {token:this.candidate.token,name:path.basename(file),verified:data.version===2,exportedAt:Number.isFinite(data.exportedAt)?data.exportedAt:null,summary,growth,growthWarning,checkpointAvailable:fs.existsSync(this.checkpoint)};
+  this.lockedFile=null;this.plan=null;this.candidate={token:randomUUID(),state:data.state,scopes,attachments};return {token:this.candidate.token,name:path.basename(file),verified:data.version===2,exportedAt:Number.isFinite(data.exportedAt)?data.exportedAt:null,summary,growth,growthWarning,checkpointAvailable:fs.existsSync(this.checkpoint)};
  }
  async preview(p){
   if(this.plan?.applied||this.plan?.pending)throw Error('正在完成恢复');const c=this.candidate;if(!c||p?.token!==c.token)throw Error('请重新选择备份');
@@ -108,7 +117,7 @@ class BackupService{
  cancel(){if(this.plan?.applied||this.plan?.pending)throw Error('恢复尚未完成');this.plan=null;this.candidate=null;return {ok:true};}
  status(){return {planId:this.plan?.id||'',applied:this.plan?.applied===true,busy:!!this.plan?.pending,checkpointAvailable:fs.existsSync(this.checkpoint)};}
  close(){// A crash may follow the renderer commit; never delete uncertain attachments on restart.
-  this.discardExport(this.exportPreview?.token);this.closed=true;this.plan=null;this.candidate=null;
+  this.discardExport(this.exportPreview?.token);this.closed=true;this.plan=null;this.candidate=null;this.lockedFile=null;
  }
 }
 module.exports={BackupService,remapTaskAttachments};

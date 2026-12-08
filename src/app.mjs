@@ -11,7 +11,7 @@ import { createIslandSeam, playCompactFusion } from './compact-fusion.mjs';
 import { shellGeometry, shellPath, contourDelta } from './shell-outline.mjs';
 import {previewDayChange,dayPreview,formatSlots,reconciliation} from './finance-preview.mjs';
 import {ledgerAmount} from './model.mjs';
-import { activeWait, lastFocusRound, SHELF_LIMITS, queueClaimPreview, validateQueueClaim, duplicateTaskPaths, currentPlanBlocks, nextWorkDate, officeAction, usageRange, usageIdentity, filteredUsageRecords, usagePreferences, normalizeUsageSnapshot, summarizeUsage, usageDuration, usageLiveDuration, usageAppLabel, usageDashboard, demoUsage, monthlySavings, salaryForMonth, setMonthlySalary, scheduleForDate, slotTime, setWorkSchedule, financeBackup, parseFinanceBackup, salaryMonthBasis, dailySavings, moneyCents, putLedgerEntry, beijingDate, workCountdown, formatWorkTime, STORAGE_KEY, RETENTION_POLICY, initialState, normalizeState, parseQuickTask, beginInsertedTask, resumeEarlierFocus, isCountUp, configureFocus, endFocusSession, remainingSeconds, toggleTimer, resetTimer, selectMode, setWaterEnabled, waterReminderAt, addWater, tick, formatTime, shelfDropEntries, validateShelfFile, formatBytes, monthDays, dateKey, addTodo, generateDailyTodos, saveDailyTemplate, recurrenceDue, prepareHistoryImport, recurrencePreview, suggestionKey, ruleLabel, ruleWeekdays, historySuggestions, taskOccurrenceId, updateTaskDate, removeTodo, removeTodos, assignFocusTask, dailySummary, taskFocusSummary, todosForDate, focusReviewRange, setTodoDone, todayDashboard, priorityPlan, placeTask, queueTask, unqueueTask, weeklyReview, weeklyReviewText } from './model.mjs';
+import { estimateComparison, captureQuickTasks, activeWait, lastFocusRound, SHELF_LIMITS, queueClaimPreview, validateQueueClaim, duplicateTaskPaths, currentPlanBlocks, nextWorkDate, officeAction, usageRange, usageIdentity, filteredUsageRecords, usagePreferences, normalizeUsageSnapshot, summarizeUsage, usageDuration, usageLiveDuration, usageAppLabel, usageDashboard, demoUsage, monthlySavings, salaryForMonth, setMonthlySalary, scheduleForDate, slotTime, setWorkSchedule, financeBackup, parseFinanceBackup, salaryMonthBasis, dailySavings, moneyCents, putLedgerEntry, beijingDate, workCountdown, formatWorkTime, STORAGE_KEY, RETENTION_POLICY, initialState, normalizeState, parseQuickTask, beginInsertedTask, resumeEarlierFocus, isCountUp, configureFocus, endFocusSession, remainingSeconds, toggleTimer, resetTimer, selectMode, setWaterEnabled, waterReminderAt, addWater, tick, formatTime, shelfDropEntries, validateShelfFile, formatBytes, monthDays, dateKey, addTodo, generateDailyTodos, saveDailyTemplate, recurrenceDue, prepareHistoryImport, recurrencePreview, suggestionKey, ruleLabel, ruleWeekdays, historySuggestions, taskOccurrenceId, updateTaskDate, removeTodo, removeTodos, assignFocusTask, dailySummary, taskFocusSummary, todosForDate, focusReviewRange, setTodoDone, todayDashboard, priorityPlan, placeTask, queueTask, unqueueTask, weeklyReview, weeklyReviewText } from './model.mjs';
 const $ = id => document.getElementById(id);
 import {createMeetingDesk} from './meeting-privacy.mjs';
 let meetingDesk=null,petBrief=null;
@@ -110,7 +110,7 @@ function setupContextHelp() {
   document.addEventListener('pointerdown',dismissTooltip,true);
   document.addEventListener('click',event=>{const target=event.target.closest('.context-help,.local-label');if(target)request(target,true);});
   storage.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();request(storage,true);}});
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&tooltip?.classList.contains('visible')){dismissTooltip();if(!event.target.closest?.('.ow-keyboard-moving,.ow-image-reader,.ow-weather-city,.ow-weather-form input[data-city-escape]')){event.preventDefault();event.stopImmediatePropagation();}}},true);
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&tooltip?.classList.contains('visible')){dismissTooltip();if(!event.target.closest?.('dialog[open],.ow-keyboard-moving,.ow-image-reader,.ow-weather-city,.ow-weather-form input[data-city-escape]')){event.preventDefault();event.stopImmediatePropagation();}}},true);
   document.addEventListener('dragstart',dismissTooltip,true);
   document.addEventListener('scroll',dismissTooltip,true);
   window.addEventListener('resize',()=>{if(tooltip.classList.contains('visible'))positionTip();});window.addEventListener('blur',dismissTooltip);
@@ -125,7 +125,7 @@ if (!desktop) {
   $('setting-notifications').parentNode.lastChild.textContent = uiText(' 仅桌面版');
 }
 let state, storageIssue = false, legacyBackup = null, completionBackup = null;
-try { const raw = localStorage.getItem(STORAGE_KEY); const parsed = JSON.parse(raw); state = normalizeState(parsed); if (parsed?.version === 1) legacyBackup = raw; if (state.taskCompletions.some(r => r.completedAt === null && !(Array.isArray(parsed?.taskCompletions) ? parsed.taskCompletions : []).some(old => old?.id === r.id))) completionBackup = raw; } catch { state = initialState(); storageIssue = true; }
+try { const raw = localStorage.getItem(STORAGE_KEY); const parsed = JSON.parse(raw); state = normalizeState(parsed); if(raw===null&&desktop)state.settings.notifications=true; if (parsed?.version === 1) legacyBackup = raw; if (state.taskCompletions.some(r => r.completedAt === null && !(Array.isArray(parsed?.taskCompletions) ? parsed.taskCompletions : []).some(old => old?.id === r.id))) completionBackup = raw; } catch { state = initialState(); storageIssue = true; }
 let usageSnapshot = normalizeUsageSnapshot(null), usagePreview = false, usagePeriod = 'today', usageTimeline = false, usageBusy = false, usageRevision = 0, usageRenderKey = '';
 let usagePreferencesSync = null;
 let lastExcludedApp='';
@@ -442,11 +442,11 @@ function renderFace({quiet=false,explicit=false}={}) {
   if (opened&&!quiet&&!eyeSocialPose&&(explicit||!characterAnimation)) reactCharacter('reply');
 }
 let alarmReturnFocus = null, alarmReleaseTimer,resumeAlarmPatrol=false;
-const alarmLabels = {'focus-complete':uiText('专注完成'), 'rest-complete':uiText('休息结束'), 'water-due':uiText('喝水时间'), 'weather-due':uiText('下班了，记得带伞'),'schedule-due':uiText('日程开始')};
-const deferredAlarms=new Set();let deferredWeatherDeadline=0,weatherTripLabel='';
+const alarmLabels = {'task-due':uiText('任务到期'),'habit-due':uiText('习惯提醒'),'focus-complete':uiText('专注完成'), 'rest-complete':uiText('休息结束'), 'water-due':uiText('喝水时间'), 'weather-due':uiText('下班了，记得带伞'),'schedule-due':uiText('日程开始')};
+const deferredAlarms=new Set(),deferredRows=new Map();let deferredWeatherDeadline=0,weatherTripLabel='';
 function taskDialogOpen(){
  if(document.getElementById('meeting-desk')?.open)return true;
- return Boolean(document.querySelector('#shelf-materials[open], #meeting-inbox[open], #focus-edit-dialog[open], #task-relay-dialog[open], #relay-recovery[open], #page-destinations[open], #quick-task-dialog[open], #reschedule-dialog[open], #claim-dialog[open], #export-dialog[open]'));
+ return Boolean(document.querySelector('#meeting-desk[open], #task-trash-dialog[open], #shelf-materials[open], #meeting-inbox[open], #focus-edit-dialog[open], #task-relay-dialog[open], #relay-recovery[open], #page-destinations[open], #quick-task-dialog[open], #reschedule-dialog[open], #claim-dialog[open], #export-dialog[open]'));
 }
 function officeBusy(){if(composingInIsland()||taskDialogOpen()||island.querySelector('#office-workspace:not(.hidden) .ow-delivery'))return true;const el=document.activeElement;return state.office?.quietUntil>Date.now()||window.islandSetupActive===true||window.officeInteractionBusy===true||priorityDragActive||nativeFileDrag||outgoingFileDrag||pointerHolding||filePickerOpen||el?.matches('input:not([type=checkbox]):not([type=radio]),textarea,select,[contenteditable=true]');}
 function alarmCaption(events){
@@ -541,11 +541,11 @@ document.addEventListener('keydown',e=>{
 },true);
 function followNotification(){
  if(!notificationRoute||taskDialogOpen()||todoEditorOpen||window.islandOfficeNavigationBusy?.()||window.islandSetupActive||priorityDragActive||nativeFileDrag||outgoingFileDrag)return;
- const {type,at}=notificationRoute;notificationRoute=null;
+ const {type,at,id}=notificationRoute;notificationRoute=null;
  if(pendingAlarms.size)dismissAlarm({carryAll:true});
  if(readingReminders.has(type)&&dueTimes.get(type)===at){rememberReminder(type);removeReadingReminder(type);}
  closeReminderList();openIsland(true,false);
- if(type==='schedule-due'){meetingDesk?.detail(type,at);return;}
+ if(['task-due','habit-due','schedule-due'].includes(type)){meetingDesk?.detail(type,at,id);return;}
  if(type==='weather-due')window.dispatchEvent(new Event('island-pet-commute'));
  else showPage(type==='water-due'?'water':'focus');
 }
@@ -553,15 +553,18 @@ desktop?.onReminderOpen?.(route=>{
  if(!route||!Object.hasOwn(alarmLabels,route.type))return;
  notificationRoute=route;followNotification();
 });
-function raiseAlarm(event,at=Date.now(),existing=false){
+function raiseAlarm(event,at=Date.now(),existing=false,record=null){
   if(!existing&&meetingDesk&&!meetingDesk.offer(event,at,event==='weather-due'?{end:deferredWeatherDeadline-900000}:{}))return;
-  if(!Object.hasOwn(alarmLabels,event)||pendingAlarms.has(event)||readingReminders.has(event))return;
+  if(!Object.hasOwn(alarmLabels,event))return;
+  const stacked=pendingAlarms.has(event)||readingReminders.has(event);
+  if(stacked&&!record)return;
   desktop?.duetControl?.('pause-reminder','island')?.catch?.(()=>{});
-  if(!deferredAlarms.has(event))dueTimes.set(event,Number.isFinite(at)?at:Date.now());
+  if(!stacked&&!deferredAlarms.has(event))dueTimes.set(event,Number.isFinite(at)?at:Date.now());
   if(meetingDesk?.policy.presentation||meetingDesk?.policy.quietUntil>Date.now()){deferredAlarms.delete(event);readingReminders.add(event);updateReadingReminder();return;}
-  if(state.office?.quietUntil>Date.now()||(window.islandOfficeReady&&officeBusy()&&!opened)){deferredAlarms.add(event);return;}
+  if(state.office?.quietUntil>Date.now()||(window.islandOfficeReady&&officeBusy()&&!opened)){deferredAlarms.add(event);if(record)deferredRows.set(record.id,record);return;}
   deferredAlarms.delete(event);
-  if(state.settings.notifications)desktop?.notify(alarmLabels[event],meetingDesk?.policy.hidePreview?uiText('有一条提醒'):{'schedule-due':uiText('计划时段已开始。'),'focus-complete':uiText('这一轮做得很好，起来活动一下吧。'),'rest-complete':uiText('准备好后，再开始下一轮专注。'),'water-due':uiText('有空喝一点水吧，按自己的需要就好。'),'weather-due':(weatherTripLabel||uiText('通勤时段'))+uiText('可能有雨雪，出门记得带伞。')}[event],event,dueTimes.get(event));
+  if(state.settings.notifications)desktop?.notify(alarmLabels[event],meetingDesk?.policy.hidePreview||meetingDesk?.policy.guest?uiText('有一条提醒'):{'task-due':state.todos.find(t=>t.id===record?.taskId)?.text||uiText('任务已到截止时间。'),'habit-due':record?.label||uiText('习惯提醒'),'schedule-due':uiText('计划时段已开始。'),'focus-complete':uiText('这一轮做得很好，起来活动一下吧。'),'rest-complete':uiText('准备好后，再开始下一轮专注。'),'water-due':uiText('有空喝一点水吧，按自己的需要就好。'),'weather-due':(weatherTripLabel||uiText('通勤时段'))+uiText('可能有雨雪，出门记得带伞。')}[event],event,record?.at??dueTimes.get(event),record?.id);
+  if(stacked)return;
   if(opened||(readingReminders.size&&island.classList.contains('closing'))){
     readingReminders.add(event);updateReadingReminder();
     return;
@@ -1451,7 +1454,7 @@ function todoRow(todo, compact = false) {
     const previous=JSON.parse(JSON.stringify(state)),r=beginInsertedTask(state,todo.id);
     if(!r.ok){toast(r.error);return;}if(!save()){state=previous;return;}renderTodos();showPage('focus');
   };row.append(body,focus);
-  if(!compact){const remove=document.createElement('button');remove.className='delete-todo';remove.setAttribute('aria-label',uiText("删除待办：{0}", todo.text));remove.title=uiText('删除');remove.append(uiIcon('trash'));remove.addEventListener('click',()=>{removeTodo(state,todo.id);save();renderTodos();});row.append(remove);}
+  if(!compact){const remove=document.createElement('button');remove.className='delete-todo';remove.setAttribute('aria-label',uiText("删除待办：{0}", todo.text));remove.title=uiText('删除');remove.append(uiIcon('trash'));remove.addEventListener('click',()=>{window.islandCore.action('delete',{id:todo.id});});row.append(remove);}
   return row;
 }
 function renderTodos() {
@@ -2357,7 +2360,7 @@ function openSettings(event) {
   $(waterOnly?'setting-cup':'setting-focus').focus();
 }
 function expireReminder(type){
- deferredAlarms.delete(type);removeReadingReminder(type);
+ deferredAlarms.delete(type);for(const [id,row] of deferredRows)if(row.type===type)deferredRows.delete(id);removeReadingReminder(type);
  if(pendingAlarms.has(type))dismissAlarm({expired:type});
  dueTimes.delete(type);
 }
@@ -2369,7 +2372,11 @@ function processTick() {
   if(state.water.workOnly&&(pendingAlarms.has('water-due')||deferredAlarms.has('water-due')||readingReminders.has('water-due'))&&!isScheduledWorkTime(state.finance)){
    expireReminder('water-due');
   }
-  if(deferredAlarms.size&&!officeBusy())for(const event of [...deferredAlarms])raiseAlarm(event,dueTimes.get(event));
+  if(deferredAlarms.size&&!officeBusy()&&!(state.office?.quietUntil>Date.now()))for(const event of [...deferredAlarms]){
+    const rows=[...deferredRows.values()].filter(row=>row.type===event);
+    if(!rows.length){raiseAlarm(event,dueTimes.get(event));continue;}
+    for(const row of rows){deferredRows.delete(row.id);raiseAlarm(event,row.at,true,row);}
+  }
   followNotification();
   const waterDue=state.water.nextAt,focusDue=state.focus.endAt;
   const finishing=state.activeFocus;
@@ -3262,8 +3269,8 @@ function paintQuickTask(){
   const item=parseQuickTask($('quick-task-text').value);
   const date=quickDateOverride===undefined?item.dueDate:quickDateOverride;
   $('quick-task-date').value=date||'';
-  $('quick-task-preview').textContent=(date?dateCaption(date):uiText('未安排'))+(date&&item.dueTime?' '+displayDueTime(item.dueTime)+uiText(' 截止'):'');
-  $('quick-task-now').disabled=!item.text||!!state.focus.returnTo;
+  $('quick-task-preview').textContent=(item.rule?uiText(ruleLabel(item.rule))+' · ':'')+(date?dateCaption(date):uiText('未安排'))+(date&&item.dueTime?' '+displayDueTime(item.dueTime)+uiText(' 截止'):'');
+  $('quick-task-now').disabled=!item.text||!!state.focus.returnTo||!!item.rule&&!recurrenceDue({rule:{...item.rule,startDate:date||undefined}},state.finance,dateKey());
 }
 // Keep the single-task field intact until the paste review is committed or dismissed.
 let quickBatch = null;
@@ -3312,7 +3319,7 @@ function previewQuickLines(combined){
     check.setAttribute('aria-label',uiText('选择第 ')+(index+1)+uiText(' 项'));
     title.type='text';title.id='quick-batch-title-'+index;title.value=task.text;
     title.placeholder=uiText('待办名称');title.setAttribute('aria-label',uiText('第 ')+(index+1)+uiText(' 项名称'));
-    when.id='quick-batch-date-'+index;when.textContent=[task.dueDate?dateCaption(task.dueDate):uiText('未安排'),displayDueTime(task.dueTime)].filter(Boolean).join(' ');
+    when.id='quick-batch-date-'+index;when.textContent=[task.rule?uiText(ruleLabel(task.rule)):'',task.dueDate?dateCaption(task.dueDate):uiText('未安排'),displayDueTime(task.dueTime)].filter(Boolean).join(' ');
     title.setAttribute('aria-describedby',when.id);
     row.append(check,title,when);batchList.append(row);
     row.dataset.index=String(index);
@@ -3347,10 +3354,10 @@ function commitQuickBatch(){
     items.push({...task,text,notes,contact:$('quick-contact').value.trim()});
   }
   if(!items.length)return;
-  const previousTodos=state.todos;
-  const result=officeAction(state,'task-batch',{items});
+  const previousTodos=state.todos,previousTemplates=state.dailyTemplates;
+  const result=captureQuickTasks(state,items);
   if(!result.ok){$('quick-task-error').textContent=result.error;return;}
-  if(!save()){state.todos=previousTodos;$('quick-task-error').textContent=uiText('保存失败，请重试');return;}
+  if(!save()){state.todos=previousTodos;state.dailyTemplates=previousTemplates;$('quick-task-error').textContent=uiText('保存失败，请重试');return;}
   closeQuickTask();renderTodos();update();toast(uiText('已记下 ')+items.length+uiText(' 项待办'));
 }
 function openQuickTask(fromShortcut=false){
@@ -3378,9 +3385,10 @@ function commitQuickTask(handling){
   if(!draft.text||draft.text.length>140){$('quick-task-error').textContent=uiText('请输入 1 至 140 字的任务名称');return;}
   if(quickDateOverride!==undefined){draft.dueDate=quickDateOverride;if(!draft.dueDate)draft.dueTime='';}
   draft.contact=$('quick-contact').value.trim();
-  const prior=JSON.parse(JSON.stringify(state)),result=officeAction(state,'task',draft);
+  const prior=JSON.parse(JSON.stringify(state)),result=captureQuickTasks(state,[draft]);
   if(!result.ok){$('quick-task-error').textContent=result.error;return;}
-  if(handling){const start=beginInsertedTask(state,result.todo.id);if(!start.ok){state=prior;$('quick-task-error').textContent=start.error;return;}}
+  if(handling&&!result.todos.length){state=prior;return;}
+  if(handling){const start=beginInsertedTask(state,result.todos[0].id);if(!start.ok){state=prior;$('quick-task-error').textContent=start.error;return;}}
   if(!save()){state=prior;$('quick-task-error').textContent=uiText('保存失败，请重试');return;}
   $('quick-task-text').value='';quickDateOverride=undefined;closeQuickTask(handling);renderTodos();update();
   if(handling){showPage('focus');openIsland(true,false);}else toast(uiText('待办已记下'));
@@ -3615,7 +3623,21 @@ $('todo-form').addEventListener('submit', e => {
   const prior=JSON.parse(JSON.stringify(state));
   const result = todoView === 'daily' ? saveDailyTemplate(state, text, editingTemplateId,Date.now(),ruleDraft,historyDraft,$('repeat-estimate').value===''?null:Number($('repeat-estimate').value)) : addTodo(state, text, $('todo-due-date').value || null); if (!result.ok) { toast(result.error); return; } if(!save()){state=prior;return;} $('todo-input').value = ''; if(!reducedMotion() && !pendingAlarms.size)flashFace('smile',500); closeTodoEditor();
 });
-$('clear-done').addEventListener('click', () => { removeTodos(state,state.todos.filter(t=>t.done).map(t=>t.id)); save(); renderTodos(); });
+function paintTrash(){
+ const list=$('task-trash-list');list.replaceChildren();
+ if(!state.taskTrash.length){list.textContent=uiText('回收站为空');return;}
+ for(const batch of [...state.taskTrash].reverse()){
+  const row=document.createElement('div'),label=document.createElement('span'),restore=document.createElement('button');
+  const names=batch.items.map(r=>r.task.text).join(' · ');row.className='recovery-row';label.textContent=names;
+  restore.type='button';restore.textContent=uiText('恢复');restore.setAttribute('aria-label',uiText('恢复 {0}',names));
+  restore.onclick=()=>{const result=window.islandCore.action('restore-trash',{id:batch.id});$('task-trash-status').textContent=result.ok?uiText('已恢复 {0} 项任务',batch.items.length):uiText(result.error);paintTrash();($('task-trash-list').querySelector('button')||$('task-trash-dialog').querySelector('button')).focus();};
+  row.append(label,restore);list.append(row);
+ }
+}
+$('task-trash-open').onclick=()=>{paintTrash();$('task-trash-status').textContent='';$('task-trash-dialog').showModal();};
+$('task-trash-dialog').addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();$('task-trash-dialog').close();}});
+$('task-trash-dialog').addEventListener('close',()=>$('task-trash-open').focus());
+$('clear-done').addEventListener('click', () => { window.islandCore.action('clear-done',{}); });
 $('add-todo-prompt').addEventListener('click', () => todoView==='daily'?openTodoEditor():openQuickTask());
 for (const view of ['today', 'all']) $('todo-view-' + view).addEventListener('click', () => {
   if(todoEditorOpen){todoEditorOrigin=null;dailyCalendarOrigin=false;closeTodoEditor();}
@@ -4174,7 +4196,7 @@ function renderWeeklyReview() {
     if(!day.tasks.length&&!day.focus?.length){bar.disabled=true;return;}
     const group=document.createElement('section');group.className='week-day';group.tabIndex=-1;
     const heading=document.createElement('h3');heading.textContent=uiText("{0} {1} · {2} 项", day.date.slice(5), names[i], day.tasks.length);group.append(heading);
-    for(const task of day.tasks){const row=document.createElement('div');row.className='week-task';const time=document.createElement('time');time.textContent=task.completedAt===null?uiText('时间未记录'):new Date(task.completedAt).toLocaleTimeString(regionLocale(),{hour:'2-digit',minute:'2-digit',...timeOptions(state.settings.timeFormat)});const title=document.createElement('span');title.textContent=task.title;row.append(time,title);group.append(row);}
+    for(const task of day.tasks){const row=document.createElement('div');row.className='week-task';const time=document.createElement('time');time.textContent=task.completedAt===null?uiText('时间未记录'):new Date(task.completedAt).toLocaleTimeString(regionLocale(),{hour:'2-digit',minute:'2-digit',...timeOptions(state.settings.timeFormat)});const title=document.createElement('span');title.textContent=[task.title,estimateComparison(task)].filter(Boolean).join(' · ');row.append(time,title);group.append(row);}
     if(day.focus?.length){
       const detail=document.createElement('details'),summary=document.createElement('summary');summary.textContent=uiText('专注用时');detail.append(summary);
       for(const item of day.focus){const row=document.createElement('div');row.className='week-task';row.textContent=item.title+' · '+durationText(item.elapsedMs);detail.append(row);
@@ -4717,7 +4739,7 @@ function renderUsage() {
 }
 function closeUsageSettings(focus=true){if(!$('usage-settings'))return;const wasOpen=!$('usage-settings').classList.contains('hidden');$('usage-settings').classList.add('hidden');$('usage-settings').inert=true;$('usage-clear-confirm').classList.add('hidden');for(const e of document.querySelectorAll('.usage-summary,.usage-workspace'))e.inert=false;if(focus&&wasOpen)$('usage-options').focus();}
 $('usage-options').addEventListener('click',()=>{
- $('usage-idle').value=String(state.usage.preferences.idleMinutes);$('usage-excluded').value=state.usage.preferences.excludedApps.join(', ');
+ $('usage-retention').value=state.usage.preferences.retentionDays??'';$('usage-idle').value=String(state.usage.preferences.idleMinutes);$('usage-excluded').value=state.usage.preferences.excludedApps.join(', ');
  $('usage-settings-feedback').textContent=usageSnapshot.available?'':uiText('仅桌面版可记录');
  for(const e of document.querySelectorAll('.usage-summary,.usage-workspace'))e.inert=true;
  revealSubview($('usage-settings'));$('usage-settings').inert=false;$('usage-settings-close').focus();
@@ -4725,7 +4747,10 @@ $('usage-options').addEventListener('click',()=>{
 $('usage-settings-close').addEventListener('click',()=>closeUsageSettings());
 $('usage-settings').addEventListener('submit',async e=>{
  e.preventDefault();if(usageBusy)return;
- const prefs=usagePreferences({idleMinutes:Number($('usage-idle').value),excludedApps:$('usage-excluded').value.split(/[,，\n]/)});
+ const days=$('usage-retention').valueAsNumber;
+ if(!$('usage-retention').checkValidity()){ $('usage-retention').reportValidity();return; }
+ if(days>0&&(!state.usage.preferences.retentionDays||days<state.usage.preferences.retentionDays)&&!confirm(uiText('将立即清理超过保留天数的使用记录，继续吗？')))return;
+ const prefs=usagePreferences({retentionDays:days,idleMinutes:Number($('usage-idle').value),excludedApps:$('usage-excluded').value.split(/[,，\n]/)});
  usageBusy=true;renderUsage();
  try {if(usageSnapshot.available&&desktop?.usage?.configure){const snapshot=await desktop.usage.configure(prefs);if(snapshot)receiveUsage(snapshot);}state.usage.preferences=prefs;save();$('usage-settings-feedback').textContent=storageIssue?uiText('保存失败，请重试'):usageSnapshot.available?uiText('已保存；排除项也会从统计中隐藏'):uiText('已保存，桌面采集接入后生效');renderUsage();}
  catch{$('usage-settings-feedback').textContent=uiText('设置未能保存，请重试');}
@@ -4737,7 +4762,8 @@ $('usage-board-demo').addEventListener('click',toggleUsagePreview);
 $('usage-view').addEventListener('click',()=>{usageTimeline=!usageTimeline;renderUsage();});
 for(const b of document.querySelectorAll('[data-usage-period]'))b.addEventListener('click',()=>{usagePeriod=b.dataset.usagePeriod;usageOffset=0;usageHistoric=null;renderUsage();});
 function receiveUsage(value){
- usageRevision++;usageSnapshot=normalizeUsageSnapshot(value);
+ usageRevision++;const previousRetention=usageSnapshot.preferences?.retentionDays;usageSnapshot=normalizeUsageSnapshot(value);
+ if(usageSnapshot.preferences?.retentionDays!==previousRetention){usageHistoric=null;usageRenderKey='';}
  if(usageSnapshot.preferences&&JSON.stringify(usageSnapshot.preferences)!==JSON.stringify(state.usage.preferences)){state.usage.preferences=usageSnapshot.preferences;save();}
  // Apply preferences saved by the earlier UI-only version without requiring a click.
  if(usageSnapshot.available&&usageSnapshot.enabled&&!usageSnapshot.preferences&&!usagePreferencesSync&&desktop?.usage?.configure){
@@ -5065,7 +5091,7 @@ function maskMeeting(active){
  if(active)$('expanded').inert=true;else if(priorMeetingOpen)openIsland(true,false);
 }
 meetingDesk=createMeetingDesk({document,snapshot:()=>state,retire:(type,at)=>{if(dueTimes.get(type)===at)expireReminder(type);},
- deliver:r=>raiseAlarm(r.type,r.at,true),focus:(r,mins)=>{
+ deliver:r=>raiseAlarm(r.type,r.at,true,r),focus:(r,mins)=>{
   if(state.focus.running||state.activeFocus||mins>180){toast(uiText('请先结束当前专注，或选择较短时段'));return false;}
   const task=state.todos.find(t=>t.id===r.taskId);if(!task)return false;
   const original=JSON.parse(JSON.stringify(state)),pref=state.settings.focus;
@@ -5075,6 +5101,7 @@ meetingDesk=createMeetingDesk({document,snapshot:()=>state,retire:(type,at)=>{if
  },weather:()=>desktop?.weather?.snapshot(),water:()=>$('add-water').click(),saveShift:(date,slots)=>window.islandCore.action('schedule-day-hours',{date,expected:scheduleForDate(state.finance,date),slots}).ok,
  mask:maskMeeting,pet:desktop,send:p=>desktop?.meetingPolicy?.(p),notice:toast});
 meetingHandle.onclick=()=>{meetingDesk.policy.presentation=false;maskMeeting(false);meetingDesk.sync();};
+$('habit-open').onclick=()=>meetingDesk.openHabits();
 $('meeting-desk-open').onclick=()=>meetingDesk.open();
 desktop?.onMeetingCommand?.(key=>{if(key==='exit-show'){meetingHandle.click();return;}if(key==='commute'&&!meetingDesk.policy.presentation){openPetBrief('weather');return;}if(key==='desk'&&!meetingDesk.policy.presentation)openIsland(true,false);meetingDesk.petAction(key);});
 let previousGuest=meetingDesk.policy.guest;window.addEventListener('island-meeting-privacy',()=>{if(meetingDesk.policy.guest!==previousGuest){previousGuest=meetingDesk.policy.guest;growthPolicyEpoch++;}});

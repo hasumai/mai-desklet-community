@@ -4,7 +4,7 @@
 
 MAI Desklet reúne tus tareas, el temporizador de concentración y el repaso del día en un pequeño panel en la parte superior del escritorio de Windows. Por la mañana decides el orden de trabajo. Durante el día puedes cronometrar cada tarea y, al terminar, consultar cuándo la completaste. También puedes dejar que una pequeña mascota gelatinosa recorra el borde de la pantalla y abrir el panel allí donde se detenga.
 
-**[Descargar la beta para Windows x64](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.196)** · [Todas las versiones](https://github.com/hasumai/mai-desklet-community/releases) · [Comentarios y problemas](https://github.com/hasumai/mai-desklet-community/issues)
+**[Descargar la beta para Windows x64](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.197)** · [Todas las versiones](https://github.com/hasumai/mai-desklet-community/releases) · [Comentarios y problemas](https://github.com/hasumai/mai-desklet-community/issues)
 
 ![Panel diario con los intervalos de concentración y las tareas completadas a la izquierda y el detalle por hora a la derecha](../media/today.png)
 
@@ -14,11 +14,13 @@ La aplicación ofrece español, inglés, japonés y chino simplificado. Al abrir
 
 [Primeros pasos](#primeros-pasos) · [Planificar y repasar](#planificar-y-repasar) · [Controles de escritorio](#controles-de-escritorio) · [Copias de seguridad](#copias-de-seguridad) · [Preguntas frecuentes](#preguntas-frecuentes) · [Ejecutar desde el código fuente](#ejecutar-desde-el-código-fuente)
 
+Crea tareas recurrentes con expresiones como «cada lunes Escribir informe». Windows puede avisarte de vencimientos, citas, sesiones de concentración y descansos. Recupera tareas en la papelera y compara el tiempo estimado con la concentración acumulada en la revisión semanal. Puedes cifrar copias con contraseña, buscar actualizaciones y exportar diagnósticos opcionales desde la bandeja.
+
 ## Primeros pasos
 
 El inicio de la semana y los formatos de fecha y hora siguen la configuración regional. En Ajustes puedes elegir domingo o lunes, reloj de 12 o 24 horas y ml u onzas líquidas de EE. UU. Los TXT y los nuevos informes semanales de IA usan el idioma de la interfaz.
 
-1. En la página de descarga, despliega **Assets** y elige `MAI-Desklet-0.3.0-beta.196-Setup-x64.exe`. Es compatible con Windows 10/11 x64. Una vez instalado, abre **MAI Desklet** desde Inicio. La aplicación instalada funciona sin Node.js y sin mantener abierta una terminal.
+1. En la página de descarga, despliega **Assets** y elige `MAI-Desklet-0.3.0-beta.197-Setup-x64.exe`. Es compatible con Windows 10/11 x64. Una vez instalado, abre **MAI Desklet** desde Inicio. La aplicación instalada funciona sin Node.js y sin mantener abierta una terminal.
 2. Puedes posponer la configuración inicial con **Configurar más tarde**. Pasa el puntero sobre el panel superior o haz clic para desplegarlo. El nombre de la función, en la esquina superior izquierda, permite cambiar de tarjeta.
 3. Pulsa `Ctrl + Alt + Q` y prueba `mañana a las 3 de la tarde Revisar diapositivas` o `próximo viernes Enviar gastos`. Sin «de la tarde», `a las 3` indica las 03:00. Comprueba la vista previa antes de guardar. Sin fecha se usa hoy.
 4. Busca la tarea en la lista **Tareas**. Abre el tablero con el icono de la esquina superior derecha y selecciona **Prioridades** para asignarle prioridad. Cuando la marques como completada, verás la hora de finalización en **Cronología de hoy**.
@@ -29,8 +31,8 @@ El inicio de la semana y los formatos de fecha y hora siguen la configuración r
 El instalador de esta beta está sin firmar. Descarga el archivo `.sha256` correspondiente desde la misma página. Ejecuta estos comandos en la carpeta donde guardaste ambos archivos y comprueba que las dos huellas coincidan. Las mayúsculas y minúsculas son equivalentes.
 
 ```powershell
-(Get-FileHash .\MAI-Desklet-0.3.0-beta.196-Setup-x64.exe -Algorithm SHA256).Hash
-Get-Content .\MAI-Desklet-0.3.0-beta.196-Setup-x64.exe.sha256
+(Get-FileHash .\MAI-Desklet-0.3.0-beta.197-Setup-x64.exe -Algorithm SHA256).Hash
+Get-Content .\MAI-Desklet-0.3.0-beta.197-Setup-x64.exe.sha256
 ```
 
 </details>
@@ -54,7 +56,7 @@ En la tarjeta de concentración **Concentración**, elige una tarea e inicia la 
 
 En un perfil nuevo de Windows, el registro comienza al abrir la aplicación. Aproximadamente cada dos segundos se comprueba el proceso en primer plano. Se guardan su nombre y las horas de inicio y fin de cada intervalo. Los intervalos de inactividad se guardan sin nombre de aplicación. El recopilador no captura títulos de ventanas, sitios visitados, teclas pulsadas ni imágenes de pantalla.
 
-Los registros se conservan en este equipo, en `%APPDATA%\IslandDesktopBeta\usage\usage.sqlite`. Si eliges otro perfil, se guardan en su carpeta `usage\`. No caducan automáticamente. En **Uso de aplicaciones → Ajustes del registro** puedes cambiar el umbral de inactividad (5 minutos de forma predeterminada) y excluir procesos. Las exclusiones solo afectan a registros futuros. Los registros anteriores siguen presentes al exportar el CSV completo. Para borrar el historial y detener la recopilación, pausa el registro, borra el historial y confirma. Los CSV ya exportados permanecen donde los guardaste.
+Los registros se conservan en este equipo, en `%APPDATA%\IslandDesktopBeta\usage\usage.sqlite`. Si eliges otro perfil, se guardan en su carpeta `usage\`. Deja la retención en blanco para conservar el historial o elige entre 1 y 3650 días. Los registros antiguos se eliminan al aplicar el límite y cada hora, incluso en pausa. En **Uso de aplicaciones → Ajustes del registro** puedes cambiar el umbral de inactividad (5 minutos de forma predeterminada) y excluir procesos. Las exclusiones solo afectan a registros futuros. Los registros anteriores siguen presentes al exportar el CSV completo. Para borrar el historial y detener la recopilación, pausa el registro, borra el historial y confirma. Los CSV ya exportados permanecen donde los guardaste.
 
 ## Controles de escritorio
 

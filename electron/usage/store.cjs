@@ -2,7 +2,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const preferences = raw => ({ idleMinutes: [3, 5, 10].includes(raw?.idleMinutes) ? raw.idleMinutes : 5,
+const retention = raw => Number.isInteger(raw?.retentionDays) && raw.retentionDays >= 1 && raw.retentionDays <= 3650 ? {retentionDays:raw.retentionDays} : {};
+const preferences = raw => ({ ...retention(raw), idleMinutes: [3, 5, 10].includes(raw?.idleMinutes) ? raw.idleMinutes : 5,
   excludedApps: [...new Set((Array.isArray(raw?.excludedApps) ? raw.excludedApps : []).filter(v => typeof v === 'string').map(v => v.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 80)).filter(Boolean))].slice(0, 100) });
 const identity = name => {const key=name.toLowerCase().replace(/\.exe$/, '');return key==='weixin'?'wechat':key;};
 class UsageStore {
@@ -48,6 +49,12 @@ class UsageStore {
   sessions(since = 0) { return this.db.prepare('SELECT start,end,kind,app FROM sessions WHERE end>? ORDER BY start,end').all(since); }
   between(start,end) { return this.db.prepare('SELECT start,end,kind,app FROM sessions WHERE end>? AND start<? ORDER BY start,end').all(start,end); }
   latestEnd() { return this.db.prepare('SELECT MAX(end) AS last FROM sessions').get().last || 0; }
+  prune(cutoff) {
+    this.transaction(() => {
+      this.db.prepare('DELETE FROM sessions WHERE end<=?').run(cutoff);
+      this.db.prepare('UPDATE sessions SET start=? WHERE start<? AND end>?').run(cutoff,cutoff,cutoff);
+    });
+  }
   clear() { this.db.exec('DELETE FROM sessions'); }
   close() { this.db.close(); }
 }

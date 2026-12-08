@@ -8,11 +8,12 @@ class UsageService extends EventEmitter {
   constructor({ directory, clock = Date.now, collector = collect, available = process.platform === 'win32' && fs.existsSync(samplerPath()), ownPid = process.pid, store } = {}) {
     super(); this.clock = clock; this.collector = collector; this.available = available; this.ownPid = ownPid;
     this.enabled = false; this.status = available ? 'paused' : 'unavailable'; this.activity = 'unknown'; this.blocks = new Set(); this.previous = null; this.runStart = 0;
-    this.resumeAt = 0; this.resumeTimer = null;
+    this.resumeAt = 0; this.resumeTimer = null; this.retentionTimer=null;
     this.prefs = null; this.message = ''; this.closed = false;
     try {
       this.store = store || new UsageStore(path.join(directory, 'usage.sqlite'));
       const saved = this.store.get('preferences', null); this.prefs = saved ? preferences(saved) : null;
+      this.scheduleRetention();
       // A timed pause is one atomic preference, alongside the older true/false values.
       const mode = this.store.get('enabled', true);
       if (available && Number.isSafeInteger(mode) && mode > 0) {
@@ -83,9 +84,19 @@ class UsageService extends EventEmitter {
     else { this.stop(); this.status = 'paused'; this.activity = 'unknown'; }
     this.publish(); return this.getSnapshot();
   }
+  scheduleRetention() {
+    clearTimeout(this.retentionTimer);
+    if (!this.prefs?.retentionDays || this.closed) return;
+    this.store.prune(this.clock() - this.prefs.retentionDays * 86400000);
+    this.retentionTimer=setTimeout(()=>{
+      try { this.scheduleRetention(); this.publish(); }
+      catch { this.fail('使用记录清理失败，请检查本机存储'); }
+    },3600000);
+    this.retentionTimer.unref();
+  }
   configure(raw) {
     if (!this.store || this.closed) throw new Error('Usage storage unavailable');
-    const prefs = preferences(raw); this.store.set('preferences', prefs); this.prefs = prefs;
+    const prefs = preferences(raw); this.store.set('preferences', prefs); this.prefs = prefs; this.scheduleRetention();
     // A new baseline prevents a setting change from reclassifying past intervals.
     this.previous = null; this.runStart = 0; this.publish(); return this.getSnapshot();
   }
@@ -137,6 +148,6 @@ class UsageService extends EventEmitter {
     return csv(filteredUsageRecords(rows,filter,{start,end}));
   }
   exportCsv() { if (!this.store) throw new Error('Usage storage unavailable'); return csv(this.store.sessions()); }
-  close() { this.closed = true; this.cancelResume(); this.stop(); this.store?.close(); }
+  close() { this.closed = true; clearTimeout(this.retentionTimer); this.cancelResume(); this.stop(); this.store?.close(); }
 }
 module.exports = { UsageService };

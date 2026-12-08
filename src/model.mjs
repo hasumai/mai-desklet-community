@@ -1,4 +1,4 @@
-import { internationalPrefix } from './quick-date.mjs';
+import { internationalPrefix, recurringPrefix } from './quick-date.mjs';
 import { uiText, firstWeekday, regionLocale } from './locale.mjs';
 import {normalizeWrap,changeWrap} from './work-wrap-model.mjs';
 import {meetingAction,activeWait} from './meeting-inbox-model.mjs';
@@ -45,7 +45,7 @@ export function initialState(now = Date.now()) {
   return { version: STATE_VERSION, workWrap:normalizeWrap(), taskRelay:normalizeRelay(), deliveryReceipts:[], setup:{version:1,status:'pending'},profile:{nickname:''}, settings: { weekStart:'system', timeFormat:'system', waterUnit:'ml', focus: 25, rest: 5, cup: 250, goal: 2000, interval: 45, notifications: false, theme: 'classic', petFocusQuiet:true, petRecallTarget:'assistant', petLongPress:false, petClickPlace:false, petThrowAssist:false, ...petTimings() },
     focus: { mode: 'focus', running: false, remaining: 25 * 60, remainingMs: 25 * 60000, endAt: null, sessions: 0 },
     water: { history:{}, date: dateKey(now), amount: 0, enabled: false, workOnly: false, nextAt: null }, projects: [], office: {pins:[...DEFAULT_PRIMARY],aiEnabled:false,quietUntil:0},
-    todos: [], dailyTemplates: [], ignoredRecurringSuggestions: [],
+    todos: [], taskTrash:[], dailyTemplates: [], ignoredRecurringSuggestions: [],
     focusTaskId: null, activeFocus: null, focusRecords: [], taskCompletions: [], legacySessions: 0, taskPlan: {placements:[],queue:[]},
     usage: {preferences: usagePreferences()}, finance: {monthlyCents:0,entries:[],schedules:{}} };
 }
@@ -168,6 +168,7 @@ export function normalizeState(raw, now = Date.now()) {
         dueDate: isValidDateKey(t.dueDate) ? t.dueDate : null, createdAt: timestamp(t.createdAt) ? t.createdAt : null };
     });
   }
+  state.taskTrash=(Array.isArray(raw.taskTrash)?raw.taskTrash:[]).filter(batch=>batch&&typeof batch.id==='string'&&Array.isArray(batch.items)&&batch.items.length&&batch.items.every(row=>row?.task&&typeof row.task.id==='string'&&typeof row.task.text==='string'&&Number.isSafeInteger(row.index)&&row.index>=0));
   state.ignoredRecurringSuggestions=cleanIgnoredSuggestions(raw.ignoredRecurringSuggestions);
   const templates = Array.isArray(raw.dailyTemplates) ? raw.dailyTemplates : [];
   const templateIds = new Set();
@@ -192,7 +193,7 @@ export function normalizeState(raw, now = Date.now()) {
     if (Array.isArray(raw.taskCompletions)) state.taskCompletions = raw.taskCompletions.filter(r => {
       if (!r || !nullableId(r.id) || !nullableId(r.taskId) || typeof r.taskTitle !== 'string' || !(timestamp(r.completedAt) || (r.completedAt === null && isValidDateKey(r.completedDate))) || completionIds.has(r.id)) return false;
       completionIds.add(r.id); return true;
-    }).map(r => ({ id: nullableId(r.id), taskId: nullableId(r.taskId), taskTitle: r.taskTitle.slice(0, 140), ...(typeof r.projectId==='string'?{projectId:r.projectId.slice(0,100)}:{}), completedAt: r.completedAt,
+    }).map(r => ({ id: nullableId(r.id), taskId: nullableId(r.taskId), taskTitle: r.taskTitle.slice(0, 140), ...estimateField(r.estimateMinutes), ...(typeof r.projectId==='string'?{projectId:r.projectId.slice(0,100)}:{}), completedAt: r.completedAt,
       completedDate: timestamp(r.completedAt) ? dateKey(r.completedAt) : r.completedDate,
       undoneAt: timestamp(r.undoneAt) && r.undoneAt >= (r.completedAt ?? dayBounds(r.completedDate)[0]) ? r.undoneAt : null }));
     const ids = new Set();
@@ -411,8 +412,13 @@ export function assignFocusTask(state, id, now = Date.now(), { interrupt = false
 }
 // Recognize a leading deadline only. Unrecognized text stays in the task title.
 export function parseQuickTask(input, now=Date.now()){
-  const original=String(input||'').trim(), base=new Date(now);
-  let tail=original, day=new Date(base.getFullYear(),base.getMonth(),base.getDate(),12);
+  const original=String(input||'').trim();
+  const recurring=recurringPrefix(original);
+  if(recurring){const parsed=parseOneTimeTask(recurring.tail,now);return {...parsed,rule:recurring.rule};}
+  return parseOneTimeTask(original,now);
+}
+function parseOneTimeTask(original,now){
+  const base=new Date(now);let tail=original,day=new Date(base.getFullYear(),base.getMonth(),base.getDate(),12);
   // The original Chinese parser also handles ISO dates and delimiters without spaces.
   const foreign = original.startsWith('今日') && !/^今日\s*(?:午[前後]|\d{1,2}時)/u.test(original) ? null : internationalPrefix(original, base);
   if (foreign?.invalid) return {text:original,dueDate:dateKey(base),dueTime:''};
@@ -449,12 +455,27 @@ export function parseQuickTask(input, now=Date.now()){
   }
   return {text:(date||dueTime)?tail.replace(/^[，,、：:\s]+/,''):original,dueDate:dateKey(day),dueTime};
 }
+export function captureQuickTasks(state,items,now=Date.now()){
+  if(!items.length||items.length>10)return {ok:false,error:'请选择 1 至 10 条新待办'};
+  const draft=structuredClone(state),todos=[];
+  for(const item of items){
+    if(!item.rule){const result=officeAction(draft,'task',item);if(!result.ok)return result;todos.push(result.todo);continue;}
+    const rule={...item.rule,...(item.dueDate?{startDate:item.dueDate}:{}),...(item.dueTime?{dueTime:item.dueTime}:{})};
+    const result=saveDailyTemplate(draft,item.text,null,now,rule);
+    if(!result.ok)return result;
+    const template=draft.dailyTemplates.at(-1);
+    const occurrence=draft.todos.find(t=>t.templateId===template.id&&t.occurrenceDate===dateKey(now));
+    if(occurrence){Object.assign(occurrence,{notes:item.notes||'',contact:item.contact||''});todos.push(occurrence);}
+  }
+  state.todos=draft.todos;state.dailyTemplates=draft.dailyTemplates;
+  return {ok:true,todos};
+}
 export function addTodo(state, text, dueDate = null, now = Date.now()) {
   const value = typeof text === 'string' ? text.trim() : '';
   if (!value) return { ok: false, error: '请先填写待办内容。' };
   if (dueDate !== null && dueDate !== '' && !isValidDateKey(dueDate)) return { ok: false, error: '请选择有效日期。' };
   if (state.todos.length >= RETENTION_POLICY.todoLimit) return { ok: false, error: '当前最多新建 10,000 条任务；已有资料不会删除，请先导出备份再整理。' };
-  const usedTaskIds = [...state.todos, ...state.focusRecords.map(record => ({ id: record.taskId })), ...state.taskCompletions.map(record => ({ id: record.taskId })), { id: state.activeFocus?.taskId }];
+  const usedTaskIds = [...state.todos,...(state.taskTrash||[]).flatMap(batch=>batch.items.map(row=>row.task)), ...state.focusRecords.map(record => ({ id: record.taskId })), ...state.taskCompletions.map(record => ({ id: record.taskId })), { id: state.activeFocus?.taskId }];
   const todo = { id: uniqueId('todo', now, usedTaskIds), text: value.slice(0, 140), done: false, dueDate: dueDate || null, createdAt: now };
   Object.assign(todo,taskDetails()); state.todos.push(todo); return { ok: true, todo };
 }
@@ -510,7 +531,7 @@ export function saveDailyTemplate(state, text, id = null, now = Date.now(), rule
 export function recurrenceDue(template,finance,date) {
   const rule=template.rule||{unit:'day'};
   if(!matchesRuleDate(rule,date))return false;
-  return scheduleForDate(finance,date).length>0;
+  return rule.unit==='calendar-day'||rule.calendarDays===true||scheduleForDate(finance,date).length>0;
 }
 // Apply only local, explicitly selected historical titles. Commit the returned draft atomically.
 export function recurrencePreview(rule,finance,from){
@@ -522,8 +543,8 @@ export function recurrencePreview(rule,finance,from){
     const day=cursor.toISOString().slice(0,10);
     if(rule.endDate&&day>rule.endDate)break;
     if(!matchesRuleDate(rule,day))continue;
-    if(!uncovered&&!hasHolidayCalendar(day)&&!Object.hasOwn(finance?.schedules||{},day))uncovered=day;
-    if(scheduleForDate(finance,day).length)dates.push(day);
+    if(rule.unit!=='calendar-day'&&!rule.calendarDays&&!uncovered&&!hasHolidayCalendar(day)&&!Object.hasOwn(finance?.schedules||{},day))uncovered=day;
+    if(recurrenceDue({rule},finance,day))dates.push(day);
   }
   return {dates,uncovered};
 }
@@ -556,7 +577,7 @@ export function generateDailyTodos(state, now = Date.now()) {
     if (!existing.has(id)) {
       if (state.todos.length >= RETENTION_POLICY.todoLimit) break;
       state.todos.push({id, text:template.text, done:false, dueDate:day, createdAt:now,
-        templateId:template.id, occurrenceDate:day, ...taskDetails({projectId:state.projects.some(p=>p.id===template.projectId)?template.projectId:''}), ...estimateField(template.estimateMinutes)});
+        templateId:template.id, occurrenceDate:day, ...taskDetails({projectId:state.projects.some(p=>p.id===template.projectId)?template.projectId:''}), ...estimateField(template.estimateMinutes),...(template.rule?.dueTime?{dueTime:template.rule.dueTime}:{})});
     }
     template.lastDate = day;
     changed = true;
@@ -575,11 +596,38 @@ export function removeTodo(state, id) {
   removeTodos(state,[id]);
   return { ok: true };
 }
-export function removeTodos(state,ids){
+export function removeTodos(state,ids,archive=true){
  const removed=new Set(ids),byId=new Map(state.todos.map(t=>[t.id,t])),resolved=new Map();
  const parentFor=id=>{const chain=[],seen=new Set();let p=id;while(p&&removed.has(p)&&!resolved.has(p)&&!seen.has(p)){seen.add(p);chain.push(p);p=byId.get(p)?.parentId||'';}if(resolved.has(p))p=resolved.get(p);else if(seen.has(p))p='';for(const key of chain)resolved.set(key,p);return p;};
+ if(archive){
+  const items=state.todos.flatMap((task,index)=>removed.has(task.id)?[{task:structuredClone(task),index}]:[]);
+  if(items.length){
+   const links=state.todos.filter(t=>!removed.has(t.id)&&(removed.has(t.parentId)||t.dependencies?.some(id=>removed.has(id)))).map(t=>({id:t.id,parent:t.parentId,after:parentFor(t.parentId),deps:t.dependencies?.filter(id=>removed.has(id))||[]}));
+   const plan=priorityPlan(state);
+   state.taskTrash.push({id:uniqueId('trash',Date.now(),state.taskTrash),items,links,placements:plan.placements.filter(p=>removed.has(p.taskId)),queue:plan.queue.flatMap((id,index)=>removed.has(id)?[{id,index}]:[])});
+  }
+ }
  state.todos=state.todos.filter(t=>!removed.has(t.id));for(const t of state.todos){if(removed.has(t.parentId))t.parentId=parentFor(t.parentId);if(t.dependencies)t.dependencies=t.dependencies.filter(id=>!removed.has(id));}
  state.taskPlan=priorityPlan(state);if(removed.has(state.focusTaskId)&&!state.activeFocus)state.focusTaskId=null;return {ok:true};
+}
+export function restoreDeletedTasks(state,id){
+ const batch=state.taskTrash.find(b=>b.id===id);
+ if(!batch)return {ok:false,error:'这条待办已不存在。'};
+ const existing=new Set(state.todos.map(t=>t.id));
+ if(batch.items.some(r=>existing.has(r.task.id)))return {ok:false,error:'任务编号冲突，原记录仍在回收站'};
+ for(const {index,task} of batch.items)state.todos.splice(index,0,structuredClone(task));
+ const byId=new Map(state.todos.map(t=>[t.id,t]));
+ for(const link of Array.isArray(batch.links)?batch.links:[]){
+  const task=byId.get(link?.id);if(!task)continue;
+  if(task.parentId===link.after)task.parentId=link.parent;
+  task.dependencies=[...new Set([...(task.dependencies||[]),...(Array.isArray(link.deps)?link.deps:[])])];
+ }
+ normalizeOffice(state,state);
+ const plan=priorityPlan(state);
+ if(Array.isArray(batch.placements))plan.placements.push(...batch.placements);
+ for(const row of Array.isArray(batch.queue)?batch.queue:[])if(row&&Number.isSafeInteger(row.index))plan.queue.splice(row.index,0,row.id);
+ state.taskPlan=priorityPlan({...state,taskPlan:plan});state.taskTrash=state.taskTrash.filter(b=>b!==batch);
+ return {ok:true};
 }
 export function todosForDate(state, key) {
   return isValidDateKey(key) ? state.todos.filter(todo => todo.dueDate === key || todo.timeBlocks?.some(b=>b.date===key)) : [];
@@ -591,7 +639,7 @@ export function setTodoDone(state, id, done, now = Date.now()) {
   if (todo.done === done) return { ok: true };
   todo.done = done;
   state.taskPlan = priorityPlan(state);
-  if (done) state.taskCompletions.push({ id: uniqueId('done', now, state.taskCompletions), taskId: id, taskTitle: todo.text, projectId:todo.projectId||'', completedAt: now, completedDate: dateKey(now), undoneAt: null });
+  if (done) state.taskCompletions.push({ id: uniqueId('done', now, state.taskCompletions), taskId: id, taskTitle: todo.text, projectId:todo.projectId||'', ...estimateField(todo.estimateMinutes), completedAt: now, completedDate: dateKey(now), undoneAt: null });
   else for (const record of state.taskCompletions) if (record.taskId === id && record.undoneAt === null) record.undoneAt = Math.max(now, record.completedAt);
   return { ok: true };
 }
@@ -828,15 +876,19 @@ export function weeklyReview(state, anchor = Date.now()) {
   start.setDate(start.getDate() - (start.getDay()-firstWeekday(state.settings?.weekStart)+7)%7);
   const days = Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);return {date:dateKey(d),tasks:[]};});
   // Use effective completion snapshots, retaining titles even after task deletion.
-  const effective = new Map();
+  const effective = new Map(), estimates=new Map(state.todos.map(t=>[t.id,t.estimateMinutes])), elapsed=new Map();
+  for(const r of state.focusRecords)if(r.taskId)elapsed.set(r.taskId,(elapsed.get(r.taskId)||0)+r.elapsedMs);
   for(const r of state.taskCompletions) {
     if(r.undoneAt !== null)continue;
     const date=timestamp(r.completedAt)?dateKey(r.completedAt):r.completedDate;
     if(!isValidDateKey(date))continue;
     const previous=effective.get(r.taskId);
-    if(!previous || date>previous.date || (date===previous.date&&(r.completedAt??0)>(previous.completedAt??0)))effective.set(r.taskId,{taskId:r.taskId,title:r.taskTitle,date,completedAt:r.completedAt});
+    if(!previous || date>previous.date || (date===previous.date&&(r.completedAt??0)>(previous.completedAt??0)))effective.set(r.taskId,{taskId:r.taskId,title:r.taskTitle,date,completedAt:r.completedAt,...estimateField(r.estimateMinutes??estimates.get(r.taskId))});
   }
-  for(const task of effective.values())days.find(d=>d.date===task.date)?.tasks.push(task);
+  for(const task of effective.values()){
+    if(task.estimateMinutes)task.actualMinutes=Math.round((elapsed.get(task.taskId)||0)/60000);
+    days.find(d=>d.date===task.date)?.tasks.push(task);
+  }
   for(const day of days)day.tasks.sort((a,b)=>(a.completedAt??Infinity)-(b.completedAt??Infinity)||a.taskId.localeCompare(b.taskId));
   // Only settled segments enter the report. A break or an insertion leaves a gap.
   const records=[...(state.focusRecords||[]),...(state.activeFocus?[state.activeFocus]:[])];
@@ -858,11 +910,14 @@ export function weeklyReview(state, anchor = Date.now()) {
   return {start:days[0].date,end:days[6].date,days,count:tasks.length,activeDays:days.filter(d=>d.tasks.length).length,untimed:tasks.filter(t=>t.completedAt===null).length,
     unknownDates:state.todos.filter(t=>t.done&&!effective.has(t.id)).length};
 }
+export function estimateComparison(task){
+  return task.estimateMinutes?uiText('预计 {0} 分钟 · 累计专注 {1} 分钟',task.estimateMinutes,task.actualMinutes):'';
+}
 export function weeklyReviewText(review) {
   const date=key=>new Date(key+'T12:00:00').toLocaleDateString(regionLocale());
   const lines=[uiText('每周完成任务总结｜{0} — {1}',date(review.start),date(review.end)),uiText('完成 {0} 项任务，分布在 {1} 天。',review.count,review.activeDays),''];
   const weekdays=['周日','周一','周二','周三','周四','周五','周六'];
-  review.days.forEach((day,i)=>{if(!day.tasks.length)return;lines.push(uiText('{0} {1} · {2} 项',date(day.date),uiText(weekdays[new Date(day.date+'T12:00:00').getDay()]),day.tasks.length));for(const task of day.tasks)lines.push(`- ${task.title.replace(/[\r\n]+/g,' ')}${task.completedAt===null?uiText('（具体时间未记录）'):''}`);lines.push('');});
+  review.days.forEach((day,i)=>{if(!day.tasks.length)return;lines.push(uiText('{0} {1} · {2} 项',date(day.date),uiText(weekdays[new Date(day.date+'T12:00:00').getDay()]),day.tasks.length));for(const task of day.tasks)lines.push(`- ${task.title.replace(/[\r\n]+/g,' ')}${task.completedAt===null?uiText('（具体时间未记录）'):''}${task.estimateMinutes?' · '+estimateComparison(task):''}`);lines.push('');});
   for(const day of review.days)if(day.focus?.length)lines.push(day.date+' '+uiText('专注用时'),...day.focus.flatMap(t=>['- '+t.title+' · '+(t.elapsedMs<60000?Math.floor(t.elapsedMs/1000)+uiText(' 秒'):Math.round(t.elapsedMs/60000)+uiText(' 分钟')),...(t.reflections||[]).map(note=>'  '+note.replace(/\n/g,'\n  '))]),'');
   if(!review.count)lines.push(uiText('本周暂无有完成日期的任务记录。'),'');
   lines.push(uiText('统计口径：按本机完成日期统计，已撤销的完成记录不计入。'));
@@ -1155,7 +1210,7 @@ export function officeAction(state,action,p={}) {
   }
   if(action==='delete-batch'){
     if(!Array.isArray(p.ids)||p.ids.length>10||p.ids.some(id=>typeof id!=='string'))return {ok:false,error:'待办列表无效'};
-    const draft=JSON.parse(JSON.stringify(state));for(const id of new Set(p.ids))removeTodo(draft,id);Object.assign(state,draft);return {ok:true};
+    const draft=JSON.parse(JSON.stringify(state));removeTodos(draft,p.ids,false);Object.assign(state,draft);return {ok:true};
   }
   if(action==='task'){
     if(p.estimateMinutes!=null&&!estimateField(p.estimateMinutes).estimateMinutes)return {ok:false,error:'预计时长为 5–480 分钟'};
@@ -1165,7 +1220,7 @@ export function officeAction(state,action,p={}) {
     if(!result.ok)return result;if(!result.todo)return {ok:false,error:'任务已不存在'};
     // A cached task editor must not overwrite schedules edited in another view.
     const next=editOfficeTask(state,result.todo.id,{...p,timeBlocks:result.todo.timeBlocks||[]});
-    if(!next.ok){if(!p.id)removeTodo(state,result.todo.id);return next;}
+    if(!next.ok){if(!p.id)removeTodos(state,[result.todo.id],false);return next;}
     if(p.dueDate!==undefined)result.todo.dueDate=p.dueDate||null;if(!result.todo.dueDate)delete result.todo.dueTime;return next;
   }
   if(action==='project-layout'){
@@ -1187,6 +1242,8 @@ export function officeAction(state,action,p={}) {
     return {ok:true,restored};
   }
   if(action==='done')return setTodoDone(state,p.id,p.done);
+  if(action==='restore-trash')return restoreDeletedTasks(state,p.id);
+  if(action==='clear-done')return removeTodos(state,state.todos.filter(t=>t.done).map(t=>t.id));
   if(action==='delete')return removeTodo(state,p.id);
   if(action==='project'){
     const name=typeof p.name==='string'?p.name.trim().slice(0,80):'';

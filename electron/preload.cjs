@@ -87,7 +87,7 @@ contextBridge.exposeInMainWorld('islandDesktop', Object.freeze({
   closeQuickTask:returnFocus=>ipcRenderer.invoke('island:quick-close',returnFocus),
   onAttachCurrent: callback=>subscribe("island:attach-current",callback),
   onAssistantOpen: callback => {if(typeof callback!=='function')return()=>{};const listener=(_event,pin)=>callback(pin);ipcRenderer.on('island:assistant-open',listener);return()=>ipcRenderer.removeListener('island:assistant-open',listener);},
-  notify: (title,body,type,at) => ipcRenderer.send('island:notify',{title,body,type,at}),
+  notify: (title,body,type,at,id) => ipcRenderer.send('island:notify',{title,body,type,at,...(id?{id}:{})}),
   onReminderOpen: callback => {
     const listener=(_,route)=>callback(route);
     ipcRenderer.on('island:reminder-open',listener);

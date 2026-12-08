@@ -1,5 +1,15 @@
 import {beijingDate,nextWorkDate,scheduleForDate} from './model.mjs';
-export const reminderNames={'focus-complete':'专注完成','rest-complete':'休息结束','water-due':'喝水时间','weather-due':'下班带伞','schedule-due':'日程开始'};
+export const reminderNames={'task-due':'任务到期','habit-due':'习惯提醒','focus-complete':'专注完成','rest-complete':'休息结束','water-due':'喝水时间','weather-due':'下班带伞','schedule-due':'日程开始'};
+export function deadlineEvents(tasks,now){
+ const events=[];
+ for(const task of tasks){
+  if(task.done||!task.dueDate)continue;
+  const time=task.dueTime||'23:59',at=new Date(task.dueDate+'T'+time+':00').getTime();
+  // On wake or restart deliver the current day's missed deadline, once per task and timestamp.
+  if(at<=now&&new Date(at).toDateString()===new Date(now).toDateString())events.push({type:'task-due',at,id:'deadline/'+task.id+'/'+at,taskId:task.id});
+ }
+ return events;
+}
 export function nextSegment(finance,now){
  const day=beijingDate(now),mid=Date.parse(day+'T00:00:00+08:00');
  for(const [start] of scheduleForDate(finance,day))if(mid+start*1000>now)return mid+start*1000;
@@ -19,7 +29,12 @@ export function workZoneDay(time,zone){
 export function reminderBook(input={},persist=()=>{}){
  const rows=(Array.isArray(input.rows)?input.rows:[]).filter(r=>r&&Object.hasOwn(reminderNames,r.type)&&typeof r.id==='string'&&Number.isFinite(r.at));
  const mute={...input.mute};
- function commit(){while(rows.length>160){const i=rows.findIndex(r=>r.status==='done');if(i<0)break;rows.splice(i,1);}persist({rows,mute});}
+ function commit(){
+  // Today's deadline scan can run again after wake. Preserve its acknowledgements for the day.
+  const today=new Date().toDateString();
+  while(rows.length>160){const i=rows.findIndex(r=>r.status==='done'&&new Date(r.updated||r.at).toDateString()!==today);if(i<0)break;rows.splice(i,1);}
+  persist({rows,mute});
+ }
  function offer(type,at,extra={}){
   const id=extra.id||type+'/'+at;
   let row=rows.find(r=>r.id===id);if(row)return row;

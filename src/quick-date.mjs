@@ -3,6 +3,18 @@ const weekdays = [
   ['wednesday','miércoles','水'], ['thursday','jueves','木'], ['friday','viernes','金'], ['saturday','sábado','土']
 ];
 
+export function recurringPrefix(text){
+  const patterns=[
+    [/^(?:每个?工作日|每個工作日|平日(?:毎日)?|毎営業日|毎平日|cada día laborable\b|every weekday\b)\s*/iu,{unit:'day'}],
+    [/^(?:每天|每日|毎日|every day\b|daily\b|cada día\b|todos los días\b)\s*/iu,{unit:'calendar-day'}]
+  ];
+  for(const [pattern,rule] of patterns){const m=text.match(pattern);if(m)return {rule,tail:text.slice(m[0].length).trimStart()};}
+  const week=text.match(/^每(?:周|星期)([日天一二三四五六])|^毎週([日月火水木金土])曜(?:日)?|^(?:every|cada)\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday|domingo|lunes|martes|miércoles|jueves|viernes|sábado)\b/iu);
+  if(!week)return null;
+  const on=week[1]?'日一二三四五六'.indexOf(week[1].replace('天','日')):week[2]?'日月火水木金土'.indexOf(week[2]):weekdays.findIndex(names=>names.includes(week[3].toLowerCase()));
+  return {rule:{unit:'week',on,calendarDays:true},tail:text.slice(week[0].length).trimStart()};
+}
+
 function nextWeekday(base, target) {
   return (target - base.getDay() + 7) % 7 || 7;
 }
