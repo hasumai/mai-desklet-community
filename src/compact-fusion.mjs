@@ -110,6 +110,16 @@ export function createIslandSeam(island,reduced){
  return {contact,clear,cue,arrive,sync,release,dock};
 }
 
+// Both the native staging window and marching grid must contain the moving cheek
+// and the receiving shoulder. A stretched release may extend beyond its 64-unit box.
+export function fusionExtent(offset,size,startY,points=[]){
+ const scale=size/64;
+ const xs=points.map(p=>(p[0]-32)*scale),ys=points.map(p=>p[1]*scale);
+ const radius=Math.max(size*.6,...xs.map(Math.abs))*1.25+16;
+ const depth=Math.max(size,...ys)*1.4;
+ return {left:Math.min(-64,offset-radius,-52*zoom-radius),
+  right:Math.max(64,offset+radius,-52*zoom+radius),bottom:Math.ceil(Math.max(44,startY+depth+8))};
+}
 export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhase=0}={}){
  const doc=island.ownerDocument,win=doc.defaultView;
  function make(name,parent,attrs={}){
@@ -124,13 +134,14 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
  make('stop',grad,{offset:0,'stop-color':color});
  make('stop',grad,{offset:1,'stop-color':color,'stop-opacity':0});
  const seam=make('use',stage,{href:'#active-compact-fusion-skin',fill:'none',stroke:'url(#fusion-edge-tint)','stroke-width':1.4});
- skin.style.fill=win.getComputedStyle(island.querySelector('.shell-fill')).fill;
+ skin.setAttribute('class','fusion-material');
  const glint=make('path',stage,{d:fusion.shape.glint||'',fill:'none',stroke:'var(--palette-fff)','stroke-width':1.8,'stroke-linecap':'round'});
  const eyes=make('g',stage,{class:'fusion-eyes'});
  for(const x of [-9,4])make('rect',eyes,{x,y:-6,width:5,height:12,rx:2.5});
  const {scale,shape}=fusion,offset=fusion.offset/scale,size=fusion.size/scale,unit=size/64;
  const depth=56*zoom,fullWidth=184*zoom;
  const slimWidth=132*zoom;
+ const receivedWidth=Number.isFinite(fusion.clockWidth)&&fusion.clockWidth>0?fusion.clockWidth:slimWidth;
  const fieldFor=(width,contact)=>distanceTable(clockSkin(width,depth,contact).map(p=>({x:p.x-width/2,y:p.y})));
  const clockField=fieldFor(fullWidth,0);
  const slimField=fusion.clockBoundary
@@ -139,11 +150,13 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
  skin.setAttribute('d',shape.path);
  const petPoints=samplePath(skin,100).map(p=>({x:(p.x-32)*unit,y:p.y*unit}));
  const petField=distanceTable(petPoints);
+ const bodyWidth=Math.max(...petPoints.map(p=>p.x))-Math.min(...petPoints.map(p=>p.x));
  const bodyArea=Math.abs(petPoints.reduce((sum,p,i)=>{
   const q=petPoints[(i+1)%petPoints.length];return sum+p.x*q.y-q.x*p.y;
  },0))/2;
  const dropped=Number.isFinite(fusion.dropY),startY=dropped?fusion.dropY/scale:0;
- const surface=contourSurface(Math.min(-64,offset-size*.65,offset+Math.min(...petPoints.map(p=>p.x))-3),Math.max(64,offset+size*.65,offset+Math.max(...petPoints.map(p=>p.x))+3),dropped?Math.max(44,startY+size*1.4+2):44);
+ const extent=fusionExtent(offset,size,startY,shape.points);
+ const surface=contourSurface(extent.left,extent.right,extent.bottom);
  const entry=fusion.entry||(offset<0?'left':'right'),response={entry,speed:fusion.speed,quiet};
  const duration=fusionResponse(0,away,response).duration;
  const epoch=()=>win.performance.timeOrigin+win.performance.now();
@@ -171,6 +184,7 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
    angle+=((shape.angle+540)%360-180)*(1-ease(t,.04,.72));
   }
   const spread=(p.width-slimWidth)/(fullWidth-slimWidth);
+  if(dropped)p.width+=(receivedWidth-slimWidth)*(1-spread);
   const widthScale=p.width/fullWidth,side=Math.sign(offset)||-1;
   const root=side*p.width*.42,cheek=p.footX+p.shear*.53-side*size*.31*p.sx;
   const gap=side*(cheek-root);
@@ -178,6 +192,8 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
   const bridge=fusionBridge(root,cheek,depth*.49,depth*.64+dy,size,adhesion,bodyArea);
   // Transfer volume from the far cheek while the connecting strip is loaded.
   const farScale=1-(bridge?.take||0);
+  const overflow=dropped?Math.max(0,bodyWidth*p.sx-p.width*.72):0;
+  const spreadLoad=Math.min(depth*.18,overflow*.16)*pulse(t,.08,.83);
   const shoulderMark=(entry==='top'||entry==='bottom'?side*.2:side*.35)*p.width+cue.spread;
   grad.setAttribute('cx',shoulderMark);
   seam.style.opacity=cue.seam*.72;
@@ -191,7 +207,8 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
    const shoulderWeight=ease(y,0,depth);
    return x=>{
     const dx=(x-shoulderMark)/24,weight=Math.max(0,1-dx*dx);
-    const shellY=y-shoulderWeight*weight*weight*p.shoulder;
+    const cheekLoad=spreadLoad?Math.exp(-((Math.abs(x)/p.width-.32)**2)/.014)*spreadLoad:0;
+    const shellY=y-shoulderWeight*(weight*weight*p.shoulder+cheekLoad);
     const full=clockField(x/widthScale,shellY);
     const shell=spread>=1?full:mix(slimField(x*slimWidth/p.width,shellY),full,spread);
     const sx=p.sx*((x-cx)*side>0?farScale:1);

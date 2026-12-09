@@ -675,6 +675,12 @@ button.usage-row,button.usage-board-rank{color:inherit;background:transparent;wi
 body:has(.dock-staging) .dock-handoff{z-index:0}
 #island.dock-staging,#island.compact-fusing{z-index:1}
 .compact-fusion-skin{stroke:none;position:fixed;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none;z-index:0;fill:var(--palette-000)}
+.compact-fusion-skin .fusion-material{fill:var(--palette-000);transition:fill var(--appearance-fade)}
+@media(forced-colors:active){
+ .compact-fusion-skin{forced-color-adjust:none}
+ .compact-fusion-skin .fusion-material{fill:Canvas;stroke:CanvasText;stroke-width:1}
+ .compact-fusion-skin .fusion-eyes rect{fill:CanvasText}
+}
 .compact-fusion-skin .fusion-eyes{fill:var(--palette-f5f5f7)}
 #island.compact-fusing :is(#shell-vector,.island-ambient,#island-character){visibility:hidden}
 #island.compact-fusing:not(.open):not(.alarming) .compact-clock{left:calc(50% + var(--fusion-clock,0px));transition:none}

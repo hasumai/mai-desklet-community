@@ -11,28 +11,41 @@ function bodyFrame(x,y,size,pad){
 // highlight. The contact edge can turn a right angle at a screen corner.
 function regionRows(outline,size,padding){
  const scaled=outline.map(([x,y])=>[x*size/64,y*size/64]);
- const spans=Array.from({length:size},()=>[Infinity,-Infinity]);
+ const rows=Array.from({length:size},()=>[]);
  for(let y=0;y<size;y++){
-  const scan=y+.5,span=spans[y];
+  const scan=y+.5,crossings=[];
   for(let i=0;i<scaled.length;i++){
    const [x1,y1]=scaled[i],[x2,y2]=scaled[(i+1)%scaled.length];
-   if((y1>scan)===(y2>scan))continue;
-   const x=x1+(scan-y1)*(x2-x1)/(y2-y1);
-   span[0]=Math.min(span[0],x);span[1]=Math.max(span[1],x);
+   if((y1>scan)!==(y2>scan))crossings.push(x1+(scan-y1)*(x2-x1)/(y2-y1));
   }
+  crossings.sort((a,b)=>a-b);
+  for(let i=0;i+1<crossings.length;i+=2)rows[y].push([crossings[i],crossings[i+1]]);
  }
  const rectangles=[];
+ let previous=new Map();
  for(let y=0;y<size;y++){
-  let left=size,right=0;
+  const spans=[];
   for(let j=Math.max(0,y-padding);j<=Math.min(size-1,y+padding);j++){
-   const [x1,x2]=spans[j],extension=Math.sqrt(padding*padding-(y-j)*(y-j));
-   left=Math.min(left,Math.floor(x1-extension));right=Math.max(right,Math.ceil(x2+extension));
+   const extension=Math.sqrt(padding*padding-(y-j)*(y-j));
+   for(const [a,b] of rows[j])spans.push([Math.max(0,Math.floor(a-extension)),Math.min(size,Math.ceil(b+extension))]);
   }
-  left=Math.max(0,left);right=Math.min(size,right);
-  if(right<=left)continue;
-  const last=rectangles.at(-1),width=right-left;
-  if(last&&last.x===left&&last.width===width&&last.y+last.height===y)last.height++;
-  else rectangles.push({x:left,y,width,height:1});
+  spans.sort((a,b)=>a[0]-b[0]);
+  const merged=[];
+  for(const [left,right] of spans){
+   if(right<=left)continue;
+   const last=merged.at(-1);
+   if(last&&left<=last[1])last[1]=Math.max(right,last[1]);
+   else merged.push([left,right]);
+  }
+  const current=new Map();
+  for(const [left,right] of merged){
+   const key=left*size+right;
+   let rect=previous.get(key);
+   if(rect)rect.height++;
+   else{rect={x:left,y,width:right-left,height:1};rectangles.push(rect);}
+   current.set(key,rect);
+  }
+  previous=current;
  }
  return rectangles;
 }
@@ -55,7 +68,7 @@ function companionHitRegion(win,initialTouch=false){
   const shifted=previousOrigin&&(origin.x!==previousOrigin.x||origin.y!==previousOrigin.y);
   if(cut!==hot||extent!==size){previous=null;extended=false;geometry='';}
   cut=hot;extent=size;
-  const pad=Math.max(1,Math.min(touch?6:3,Math.round(size*(touch ? .115 : .05))));
+  const pad=touch?Math.max(1,Math.min(6,Math.round(size*.115))):0;
   const badgeRect=badge&&{x:Math.floor((badge[0]-12)*size/64),y:Math.floor((badge[1]-12)*size/64),
    width:Math.ceil((badge[0]+12)*size/64)-Math.floor((badge[0]-12)*size/64),
    height:Math.ceil((badge[1]+12)*size/64)-Math.floor((badge[1]-12)*size/64)};

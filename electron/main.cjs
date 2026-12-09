@@ -17,8 +17,9 @@ let maintenance,assistantShortcut,petTrace,relayLife,gestureGate;
 let office, weather;
 const { FileShelfService } = require('./file-shelf.cjs');
 const {fusionTiming}=require('../src/fusion-timing.mjs');
+const {fusionExtent}=require('../src/compact-fusion.mjs');
 const {compactClockSkin}=require('../src/clock-skin.mjs');
-const { windowLayout, displayPreferences, shell } = require('./window-layout.cjs');
+const { windowLayout, displayPreferences } = require('./window-layout.cjs');
 let dashboard = false, dashboardResizeTimer;
 let alarmActive = false;
 const blockedSessionReasons = new Set();
@@ -123,7 +124,8 @@ function applyBounds(bounds){
   const current=win.getBounds();
   if(current.x!==bounds.x||current.y!==bounds.y||current.width!==bounds.width||current.height!==bounds.height)win.setBounds(bounds);
 }
-let compactFusion=null,fusionTimer,compactClockTarget=null;
+let compactFusion=null,fusionTimer;
+const clockDrop=require('./companion-placement.cjs').clockDropLayout();
 let ownerGeneration=0,expectedPaint=null;
 function retireOwnerPaint(){
   ownerGeneration++;
@@ -169,11 +171,7 @@ function placeWindow() {
     }else clearCompactFusion();
   }
   applyBounds(layout.bounds);
-  compactClockTarget=null;
-  if(layout.mode==='compact'&&petAway&&!petAnchor&&!quietDockEdge&&!compactFusion){
-    const b=layout.bounds,w=shell.clock.width*layout.scale;
-    compactClockTarget={x:b.x+(b.width-w)/2,y:b.y,width:w,height:shell.clock.height*layout.scale};
-  }
+  layout.clockRevision=clockDrop.layout(win.getBounds(),layout.mode==='compact'&&petAway&&!petAnchor&&!quietDockEdge&&!compactFusion,ownerGeneration);
   if(layout.mode==='compact')avoidance?.setWidth(layout.compactWidth);
   companion?.sync();
   companion?.displayChanged?.();
@@ -318,12 +316,12 @@ if (hasLock) {
       selectRegion:bounds=>require('./companion-region.cjs').selectRegion(BrowserWindow,bounds)});
     spaceTimer=setInterval(()=>{if(strollEnabled&&onCurrentDesktop&&win.isVisible()&&!pictures?.captureJob)petSpace.refresh().catch(()=>{});},1200);spaceTimer.unref?.();
     ipcMain.handle('island:pet-space',(event,action,value)=>trusted(event)&&['privacy','avoid-active','remove-active','wake','clear-apps'].includes(action)?petSpace.action(action,value):false);
-    companion=require('./companion.cjs').createCompanion({space:petSpace,onQuietDock:(edge,returning)=>{quietDockEdge=edge;if(returning)sendOwner('island:pet-seat-return',edge);placeWindow();},onPetWindowLost:()=>relayLife?.interrupt('closed'),trace:petTrace,BrowserWindow,owner:win,ipcMain,screen,getDisplays:topology.displays,targetDisplay,selectDragDisplay:topology.useForDrag,area:()=>targetDisplay()?.workArea,scale:()=>appearance.scale,pinned:()=>pinned,
+    companion=require('./companion.cjs').createCompanion({space:petSpace,menuText,onQuietDock:(edge,returning)=>{quietDockEdge=edge;if(returning)sendOwner('island:pet-seat-return',edge);placeWindow();},onPetWindowLost:()=>relayLife?.interrupt('closed'),trace:petTrace,BrowserWindow,owner:win,ipcMain,screen,getDisplays:topology.displays,targetDisplay,selectDragDisplay:topology.useForDrag,area:()=>targetDisplay()?.workArea,scale:()=>appearance.scale,pinned:()=>pinned,
       patrolEdges:()=>petState.edges, patrolAllowed:()=>Boolean(petState.temporary)||!petState.workOnly||workingNow,
       positionWatched:()=>watchingPosition, onPosition:sendPosition,onInteraction:kind=>sendOwner('island:pet-interaction',kind),
       duetAvailable:()=>!alarmActive&&!blockedSessionReasons.size&&!quitting&&win.isVisible()&&onCurrentDesktop&&!pictures?.captureJob,
       onFileHover:active=>sendOwner('island:pet-file-hover',active),
-      clockTarget:()=>compactClockTarget,onCarryState:state=>sendOwner('island:pet-carry-state',state),
+      clockTarget:()=>clockDrop.target(win.getBounds()),onCarryState:state=>sendOwner('island:pet-carry-state',state),
       onIslandContact:value=>{
         const {contact,path,center}=compactClockSkin(value);
         sendOwner('island:pet-contact',{contact,path,center});
@@ -349,10 +347,13 @@ if (hasLock) {
         if(changed&&!pictures?.captureJob&&!compactDrop&&!quietDockEdge&&area&&pose?.shape&&pose.angle===0&&(pose.y===area.y||pose.fromDrop)&&!expanded&&!dashboard&&!alarmActive&&!petAnchor&&!quitting&&win.isVisible()){
           const offset=pose.x+pose.size/2-(area.x+area.width/2);
           if(Math.abs(offset)<=165*scale){
-            const width=Math.ceil(Math.max(120*scale,2*Math.abs(offset)+pose.size+12*scale));
             const dropY=pose.fromDrop?Math.max(0,pose.y-area.y):0;
-            compactFusion={token,width,scale,display:display.id,height:pose.fromDrop?Math.ceil(dropY+pose.size*1.4):0};
-            fusion={offset,size:pose.size,shape:pose.shape,clockBoundary:compactClockSkin(pose.shape.shoulderContact).points,scale,...(pose.fromDrop?{dropY,entry:pose.entry,speed:pose.speed}:{})};
+            const extent=fusionExtent(offset/scale,pose.size/scale,dropY/scale,pose.shape.points);
+            const width=Math.ceil(2*Math.max(-extent.left,extent.right)*scale);
+            compactFusion={token,width,scale,display:display.id,height:Math.ceil(extent.bottom*scale)};
+            const sampled=pose.fromDrop&&pose.clockSurface?.skin?pose.clockSurface:null;
+            const boundary=sampled?sampled.skin.points.map(p=>({x:p.x*132,y:p.y*56})):compactClockSkin(pose.shape.shoulderContact).points;
+            fusion={offset,size:pose.size,shape:pose.shape,clockBoundary:boundary,clockWidth:sampled?sampled.width/scale:undefined,scale,...(pose.fromDrop?{dropY,entry:pose.entry,speed:pose.speed}:{})};
             const timing=fusionTiming(performance.timeOrigin+performance.now(),away,pose.speed,pose.sourceHz,display.displayFrequency,previousTiming);
             compactFusion.timing=fusion.timing=timing;
             fusionTimer=setTimeout(()=>{if(compactFusion?.token===token){clearCompactFusion();placeWindow();}},950);
@@ -415,6 +416,9 @@ if (hasLock) {
     ipcMain.on('island:stroll',(event,value)=>{if(trusted(event)&&typeof value==='boolean')chooseMode(value);});
     ipcMain.on('island:pet-ready',(event,ready)=>{if(trusted(event)&&typeof ready==='boolean')companion.request(ready);});
     ipcMain.handle('island:pet-keyboard',event=>Boolean(trusted(event)&&win.isFocused()&&companion.focusKeyboard('island')));
+    ipcMain.on('island:clock-outline',(event,revision,frame)=>{
+      if(trusted(event))clockDrop.report(revision,frame);
+    });
     ipcMain.on('island:pet-away-painted',(event,token,generation)=>{
       if(!trusted(event)||generation!==ownerGeneration||!Number.isSafeInteger(token)||token!==expectedPaint)return;
       expectedPaint=null;companion.acknowledge(token);petShown=Boolean(companion.position?.().away);

@@ -4,7 +4,7 @@
 
 MAI Desklet は、Windows の画面上部にタスク、集中タイマー、作業履歴をまとめるデスクトップアプリです。朝に今日の作業順を決め、作業中は次のタスクだけを開き、一日の終わりにタイムラインを振り返れます。スライムが画面の縁を歩くモードにすると、スライムが立ち止まった場所でもパネルを開けます。
 
-**[Windows x64 ベータ版をダウンロード](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.200)** · [リリース一覧](https://github.com/hasumai/mai-desklet-community/releases) · [不具合報告・要望](https://github.com/hasumai/mai-desklet-community/issues)
+**[Windows x64 ベータ版をダウンロード](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.201)** · [リリース一覧](https://github.com/hasumai/mai-desklet-community/releases) · [不具合報告・要望](https://github.com/hasumai/mai-desklet-community/issues)
 
 ![今日のダッシュボード。左に集中した時間帯とタスクの完了時点、右に時刻順の明細が表示されている](../media/today.png)
 
@@ -22,7 +22,7 @@ MAI Desklet は、Windows の画面上部にタスク、集中タイマー、作
 
 週の開始日と日時の書式は端末の地域設定に従います。設定で週の開始（日曜・月曜）、12時間・24時間表示、水分量の単位（ml・米液量オンス）を選べます。TXT と新しく生成する AI 週報は画面の言語で出力されます。
 
-1. ダウンロードページの **Assets** を開き、`MAI-Desklet-0.3.0-beta.200-Setup-x64.exe` を選びます。Windows 10/11 x64 に対応しています。インストール後はスタートメニューの **MAI Desklet** から起動できます。Node.js のインストールやターミナルの常駐は不要です。
+1. ダウンロードページの **Assets** を開き、`MAI-Desklet-0.3.0-beta.201-Setup-x64.exe` を選びます。Windows 10/11 x64 に対応しています。インストール後はスタートメニューの **MAI Desklet** から起動できます。Node.js のインストールやターミナルの常駐は不要です。
 2. 初回設定を後で行う場合は「後で設定」を選びます。画面上部のパネルにポインターを合わせるか、クリックして展開します。左上の機能名をクリックするとカードを切り替えられます。
 3. `Ctrl + Alt + Q` を押して「明日15時 資料を確認」や「来週の金曜日 経費を提出」と入力します。保存前にプレビューで日時を確認できます。日付を省くと今日のタスクになります。
 4. 「タスク」でタスクを確認し、右上のダッシュボードアイコンから「タスクの優先度」を開きます。作業が終わったらタスクにチェックを入れます。「今日の履歴」に完了時刻が表示されます。
@@ -33,8 +33,8 @@ MAI Desklet は、Windows の画面上部にタスク、集中タイマー、作
 ベータ版のインストーラーは未署名です。同じリリースから対応する `.sha256` ファイルをダウンロードし、両方を保存したフォルダーで次の PowerShell コマンドを実行します。英字の大文字・小文字を区別せず、2つのハッシュが一致することを確認してください。
 
 ```powershell
-(Get-FileHash .\MAI-Desklet-0.3.0-beta.200-Setup-x64.exe -Algorithm SHA256).Hash
-Get-Content .\MAI-Desklet-0.3.0-beta.200-Setup-x64.exe.sha256
+(Get-FileHash .\MAI-Desklet-0.3.0-beta.201-Setup-x64.exe -Algorithm SHA256).Hash
+Get-Content .\MAI-Desklet-0.3.0-beta.201-Setup-x64.exe.sha256
 ```
 
 </details>
@@ -61,6 +61,8 @@ Windows で新しいプロファイルを使うと、アプリの起動時に記
 記録はこの PC の `%APPDATA%\IslandDesktopBeta\usage\usage.sqlite` に保存されます。独自のプロファイルを指定した場合は、その配下の `usage\` フォルダーです。保存日数は空欄で無期限、または1～3650日です。設定時と以後1時間ごとに期限切れの記録を削除します。一時停止中も適用されます。**アプリ使用時間 → 記録設定** でアイドル判定時間（初期値5分）と除外するプロセスを変更できます。除外は以降の記録に適用されます。以前の記録は全件 CSV に含まれます。過去の履歴も消したい場合は、記録を一時停止してから履歴の消去を選び、確認してください。すでに書き出した CSV ファイルは保存先に残ります。
 
 ## デスクトップ操作
+
+ペットをドラッグし、**Shift** キーを押しながら離すと、狙った位置で画面の端に置けます。**Alt** キーを押しながら離すと着地点にとどまります。右クリックで巡回を再開したり、移動を元に戻したりできます。
 
 | 目的 | 操作 |
 | --- | --- |

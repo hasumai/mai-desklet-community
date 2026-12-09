@@ -2,7 +2,7 @@
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {routePoint,carryTarget}=require('./companion-route.cjs');
-const {inArea,rebase,placement,project,finitePoint,overClock}=require('./companion-placement.cjs');
+const {inArea,rebase,placement,project,finitePoint,overClock,clockEntry}=require('./companion-placement.cjs');
 const {companionHitRegion,inputMode,bodyFrame}=require('./companion-hit.cjs');
 const {displayMap,crossSeam,inBounds}=require('./companion-seam.cjs');
 const {taskbarEdges,hotEdges}=require('./companion-taskbar.cjs');
@@ -17,10 +17,11 @@ const {beginPeel,samplePeel,peelPadding}=require('../src/companion-peel.mjs');
 const {actions:duetActions,createDuet}=require('../src/joint-play.mjs');
 const {createDragMeasure}=require('./drag-measure.cjs');
 const {createFeedback,feedbackItems,favoriteMenu}=require('./companion-feedback.cjs');
-function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},BrowserWindow,owner,ipcMain,screen,area,scale,allowed,pinned,summon,setAway,getDisplays,targetDisplay,selectDragDisplay,recoveryChanged=()=>{},keyboardEnded=()=>{},keyboardCanFocus=()=>true,patrolAllowed=()=>true,patrolEdges=()=>null,positionWatched=()=>false,onPosition=()=>{},onInteraction=()=>{},duetAvailable=()=>true,onIslandContact=()=>{},onFileHover=()=>{},clockTarget=()=>null,onCarryState=()=>{},trace=null,clock=()=>performance.now()}){
+function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost=()=>{},BrowserWindow,owner,ipcMain,screen,area,scale,allowed,pinned,summon,setAway,getDisplays,targetDisplay,selectDragDisplay,recoveryChanged=()=>{},keyboardEnded=()=>{},keyboardCanFocus=()=>true,patrolAllowed=()=>true,patrolEdges=()=>null,positionWatched=()=>false,onPosition=()=>{},onInteraction=()=>{},duetAvailable=()=>true,onIslandContact=()=>{},onFileHover=()=>{},clockTarget=()=>null,onCarryState=()=>{},trace=null,clock=()=>performance.now()}){
  let pet,loaded=false,visible=false,requested=false,distance=null,frame,tick=0,dwell=0,near=false,last,phase='',reduced=false,returning=false,traits={};
  const file=path.join(__dirname,'../src/companion.html'),url=pathToFileURL(file).href;
- let expression=null,previousArea=null,undo=null,quietDock=null,quietReturnTimer;
+ let expression=null,previousArea=null,quietDock=null,quietReturnTimer;
+ const placements=[];
  const feedback=createFeedback(),dragMeasure=createDragMeasure();
  let duetSnapshot={revision:0,phase:'clear',quiet:false};
  const duet=createDuet({
@@ -112,6 +113,12 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
   returnToIsland(point,false,false,undefined,destination);
  }
  let menuOpen=false,externalHold=false,restoreScreenAt=0;
+ let parked=false,practiceUntil=0,restUntil=0;
+ function socialMode(mode){
+  const until=clock()+5*60*1000;
+  practiceUntil=mode==='practice'?until:0;restUntil=mode==='rest'?until:0;
+  send('traits');
+ }
  function openFeedback(parent=null){
   if(menuOpen)return;
   const electron=require('electron');
@@ -148,11 +155,20 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
     items.push({label:'提醒与隐私',click:()=>command('desk')});
    }
   }
-  if(parent&&!meeting.guest&&!meeting.presentation&&undo&&clock()<=undo.until)items.unshift({label:'撤销放置',click:undoPlacement},{type:'separator'});
+  if(parent&&!meeting.guest&&!meeting.presentation){
+   const practice=practiceUntil>clock(),rest=restUntil>clock();
+   const remaining=until=>' · '+Math.ceil((until-clock())/60000)+' min';
+   items.push({label:menuText('拖动与互动'),submenu:[
+    {label:menuText(parked?'继续巡视':'停在这里'),click:()=>{parked=!parked;dwell=clock();}},
+    {label:menuText(practice?'结束手势练习':'练习手势（5 分钟）')+(practice?remaining(practiceUntil):''),click:()=>socialMode(practice?'':'practice')},
+    {label:menuText(rest?'唤醒互动':'互动短休（5 分钟）')+(rest?remaining(restUntil):''),click:()=>socialMode(rest?'':'rest')}
+   ]});
+  }
+  if(parent&&!meeting.guest&&!meeting.presentation&&placements.length)items.unshift({label:menuText('撤销放置'),click:undoPlacement},{type:'separator'});
 
   menuOpen=true;
   try{
-   const options={callback:()=>{menuOpen=false;}};
+   const options={callback:()=>{menuOpen=false;if(parent===pet&&visible)send('menu-closed');}};
    if(parent)options.window=parent;
    electron.Menu.buildFromTemplate(items).popup(options);
   }catch(error){menuOpen=false;throw error;}
@@ -240,7 +256,7 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
   if(pressing||grip||fileTarget||returning)return;
   const a=area();alignArea(a,sizeFor(a));
   if(action==='begin'){
-   if(!movement){movement={distance,area:{...a}};landing=touchdown=null;stretch=load=0;undo=null;}
+   if(!movement){movement={distance,area:{...a}};landing=touchdown=null;stretch=load=0;}
    return;
   }
   if(!movement)return;
@@ -268,8 +284,8 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
   previousArea={...a};
  }
  function undoPlacement(){
-  if(!undo||clock()>undo.until||!visible||!last||grip||pressing||returning||fileTarget||!allowed())return false;
-  restorePlacement(undo);const a=area(),size=sizeFor(a);undo=null;
+  if(!placements.length||!visible||!last||grip||pressing||returning||fileTarget||!allowed())return false;
+  restorePlacement(placements.pop());const a=area(),size=sizeFor(a);
   send('undo-start');startLanding(a,size,clock());return true;
  }
  let pressing=false,grip=null,landing=null,touchdown=null,gait=createGait(),stretch=0,load=0;
@@ -357,7 +373,7 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
  let nativeBounds=null,pendingView,view='0 0 64 64';
  function send(kind,extra={}){
   if(!loaded)return;
-  if(kind==='traits'||kind==='depart')extra={...extra,lowActivity:!!(space?.state().simple||space?.state().quiet),duetQuiet:duet.quiet,parcel:parcel()};
+  if(kind==='traits'||kind==='depart')extra={...extra,lowActivity:!!(space?.state().simple||space?.state().quiet),duetQuiet:duet.quiet,socialRest:Math.max(0,restUntil-clock()),parcel:parcel()};
   if(Object.hasOwn(extra,'parcel'))hasBadge=Boolean(extra.parcel);
   const geometry=pendingView===undefined?{}:{viewBox:pendingView};
   pet.webContents.send('pet:pose',{kind,...traits,...extra,...geometry,handoff});pendingView=undefined;
@@ -399,7 +415,20 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
   const positioned=placement(a,size,{x:rawX,y:rawY},grip.shift,previous);
   const {x,y}=positioned.position;
   const target=clockTarget(),previousCarry=carryState;
-  setCarryState(!grip.shift&&overClock(target,cursor,{x,y,size},lastContact)?'over':'drag');
+  const targetKey=target&&[target.revision,target.x,target.y,target.width,target.height].join('/');
+  const sameTarget=grip.clockKey===targetKey;
+  const moved=cursor.x!==grip.cursor.x||cursor.y!==grip.cursor.y;
+  const recent=now-grip.motionAt<=180;
+  if(!sameTarget||(moved&&!recent))grip.entry=null;
+  const crossing=sameTarget&&moved&&recent?clockEntry(target,grip.cursor,cursor,lastContact):null;
+  if(crossing)grip.entry=crossing;
+  const over=overClock(target,cursor,{x,y,size},lastContact);
+  if(!over)grip.entry=null;
+  grip.clockKey=targetKey;
+  grip.clockSurface=target;
+  const entry=grip.entry;
+  const pushedIn=entry&&((cursor.x-entry.x)*entry.nx+(cursor.y-entry.y)*entry.ny)>=4*scale();
+  setCarryState(!grip.shift&&over&&(!entry||entry.inward>=.2||pushedIn)?'over':'drag');
   grip.target=positioned.target;grip.snapped=Boolean(positioned.snapped);
   const priorPeel=grip.patches;
   grip.patches=!reduced?samplePeel(grip.peel,x,y,size,now):null;
@@ -481,7 +510,7 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
   }
   const dt=Math.min(100,Math.max(0,now-tick));
   const local=space?.state();
-  let resting=now<dwell||local?.quiet||traits.focusQuiet||reduced||duet.quiet||duet.active||Boolean(keyboardSource),delta=0;
+  let resting=parked||now<dwell||local?.quiet||traits.focusQuiet||reduced||duet.quiet||duet.active||Boolean(keyboardSource),delta=0;
   if(!resting&&!close&&!returning&&!pressing){
    const step=gait(dt*(local?.warming ? .32 : 1));delta=step.delta*(local?.warming ? .55 : 1);
    const previousDistance=distance;
@@ -540,7 +569,7 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
    }
   }
   const want=!retryNeeded&&wanted();
-  if(!want){dragMeasure.finish('收起');endKeyboard('interrupt');undo=null;if(fileTarget)onFileHover(false);fileTarget=false;pressing=false;expression=null;clearTimeout(retry);retry=null;stopFrame();grip=landing=touchdown=null;visible=returning=false;pet?.hide();ownership(false);return;}
+  if(!want){dragMeasure.finish('收起');endKeyboard('interrupt');if(fileTarget)onFileHover(false);fileTarget=false;pressing=false;expression=null;clearTimeout(retry);retry=null;stopFrame();grip=landing=touchdown=null;visible=returning=false;pet?.hide();ownership(false);return;}
   if(retry)return;
   if(!pet){
    pet=new BrowserWindow({parent:owner,width:38,height:38,frame:false,transparent:true,backgroundColor:'#00000000',show:false,hasShadow:false,skipTaskbar:true,resizable:false,alwaysOnTop:pinned(),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'companion-preload.cjs')}});
@@ -581,7 +610,7 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
  function beginDisplay(){
   dragMeasure.finish('窗口重新显示');
   clearTimeout(ackTimer);ackTimer=null;
-  stopFrame();undo=null;fileTarget=pressing=returning=false;grip=landing=touchdown=expression=null;
+  stopFrame();fileTarget=pressing=returning=false;grip=landing=touchdown=expression=null;
   barKey=null;visible=true;shownAt=tick=clock();dwell=tick+1300;phase='';last=null;nativeBounds=null;pendingView='0 0 64 64';
   reportedAt=-Infinity;reportedPosition=null;
   pace();pet.showInactive();rememberOnReturn=true;send('depart',{angle:last.angle,direction:gait.direction(),cutoverAt:departTiming?.endsAt});departTiming=null;report();
@@ -618,7 +647,7 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
   if(kind==='drag-measured'){if(grip&&dragMeasure.active)dragMeasure.submitted(value);return;}
   if(['press','grab','expression','unpress','release','resume','file-leave'].includes(kind))setCadence(kind==='grab'||kind==='release'?activePeriod():32);
   if(['press','grab','file-enter','keyboard'].includes(kind))duet.cancel();
-  if(kind==='stroke-done'&&!fileTarget&&!grip&&!returning){onInteraction('stroke');return;}
+  if(kind==='stroke-done'&&!fileTarget&&!grip&&!returning){if(clock()>=practiceUntil&&clock()>=restUntil)onInteraction('stroke');return;}
   if(kind==='keyboard'){keyboard(value);return;}
   if(kind==='file-enter'){endKeyboard('abandon');hitRegion?.release();if(!fileTarget)onFileHover(true);fileTarget=true;returning=false;return;}
   if(kind==='file-leave'){if(fileTarget)onFileHover(false);fileTarget=false;tick=clock();if(!wanted())sync();return;}
@@ -688,8 +717,11 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
    const a=area(),size=sizeFor(a),now=clock();alignArea(a,size);
    if(kind==='release'){
     if(typeof value?.shiftKey==='boolean')grip.shift=value.shiftKey;
+    // A rejected button-up spike may already have reached native cursor polling.
+    if(value?.settled===true)grip.clockKey=undefined;
     carryTo(point,a,size,now);
-    if(Math.hypot(point.x-grip.grabStart.x,point.y-grip.grabStart.y)>=4)onInteraction('play');
+    if(value?.settled===true)grip.velocity={x:0,y:0};
+    if(Math.hypot(point.x-grip.grabStart.x,point.y-grip.grabStart.y)>=4&&clock()>=practiceUntil)onInteraction('play');
     if(carryState==='over'){
      // The release packet owns the screen point and the current carried skin.
      // A pet grabbed on a side or the bottom can have a different last patrol pose.
@@ -697,19 +729,23 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
      const pair=p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<=128);
      const valid=snap?.points?.length===48&&Array.isArray(snap.points)&&snap.points.every(pair)&&pair(snap.face)&&Number.isFinite(snap.angle);
      const top=routePoint(a,size,last.x+size/2-a.x);
-     const shape=valid?{shoulderContact:lastContact,path:skinPath(snap.points),face:snap.face,angle:snap.angle,glint:cheekGlint(snap.points,snap.face,snap.angle)}:top.shape;
+     const shape=valid?{shoulderContact:lastContact,points:snap.points,path:skinPath(snap.points),face:snap.face,angle:snap.angle,glint:cheekGlint(snap.points,snap.face,snap.angle)}:top.shape;
      // Preserve the last approach direction even if the user pauses before releasing.
      const {x:vx,y:vy}=grip.velocity;
-     const entry=Math.abs(vy)>Math.abs(vx)?(vy>0?'top':'bottom'):(last.x+size/2<a.x+a.width/2?'left':'right');
+     const entry=grip.entry?.side||(Math.abs(vy)>Math.abs(vx)?(vy>0?'top':'bottom'):(vx>=0?'left':'right'));
      const speed=Math.min(1,Math.hypot(vx,vy)/scale()/1.35)*Math.max(0,1-(now-grip.motionAt)/160);
-     last={...last,angle:0,shape,fromDrop:true,entry,speed,sourceHz:grip.sourceHz};
+     last={...last,angle:0,shape,fromDrop:true,clockSurface:grip.clockSurface,entry,speed,sourceHz:grip.sourceHz};
      // Start the next patrol beside the clock, even after a drop on its centre.
      distance=Math.max(size,Math.min(a.width-size,a.width/2+(last.x+size/2<a.x+a.width/2?-1:1)*85*scale()));
      dragMeasure.finish('拖回岛内');endKeyboard('interrupt');requested=false;setCarryState('home');
      sync();return;
     }
-    const ahead=traits.petThrowAssist&&!grip.snapped&&project(a,size,last,grip.velocity,now-grip.motionAt,scale());
-    undo={...grip.origin,until:now+4000};
+    parked=value?.altKey===true;
+    const ahead=!parked&&traits.petThrowAssist&&!grip.shift&&project(a,size,last,grip.velocity,now-grip.motionAt,scale());
+    if(Math.hypot(point.x-grip.grabStart.x,point.y-grip.grabStart.y)>=4){
+     placements.push(grip.origin);
+     if(placements.length>10)placements.shift();
+    }
     const projected=ahead&&carryTarget(a,size,ahead);
     distance=grip.target.distance;
     if(projected){

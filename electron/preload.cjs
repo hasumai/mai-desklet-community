@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('islandDesktop', Object.freeze({
   onPetCarryState:fn=>subscribe('island:pet-carry-state',fn),
   onPetContact:fn=>subscribe('island:pet-contact',fn),
   onPetAway:fn=>{const f=(_,away,token,fusion,generation,reset)=>fn(away,token,fusion,generation,reset);ipcRenderer.on('island:pet-away',f);return ()=>ipcRenderer.removeListener('island:pet-away',f);},
+  reportClockOutline:(revision,frame)=>ipcRenderer.send('island:clock-outline',revision,frame),
   petAwayPainted:(token,generation)=>ipcRenderer.send('island:pet-away-painted',token,generation),
   petTraits:value=>ipcRenderer.send('island:pet-traits',value),
   onTaskRelayMark:fn=>{const listener=()=>fn();ipcRenderer.on('island:task-relay-mark',listener);return ()=>ipcRenderer.removeListener('island:task-relay-mark',listener);},

@@ -1,4 +1,13 @@
 export default {
+  "拖动与互动": "Arrastre e interacción",
+  "停在这里": "Quedarse aquí",
+  "撤销放置": "Deshacer colocación",
+  "继续巡视": "Reanudar el recorrido",
+  "结束手势练习": "Terminar la práctica",
+  "练习手势（5 分钟）": "Practicar gestos (5 min)",
+  "唤醒互动": "Reanudar la interacción",
+  "互动短休（5 分钟）": "Pausar las reacciones al ratón (5 min)",
+  "快速甩动时沿最后的方向多投一小段。按 Shift 松手可精确放置，按 Alt 松手可停在原位。": "Un movimiento rápido añade impulso. Suelta con Mayús para colocar con precisión o con Alt para que se quede donde aterrice.",
   "按 B 打开角标。": "Pulsa B para abrir el distintivo.",
   "工作接力": "Entrega de trabajo",
   "开工问候": "Saludo de inicio de jornada",

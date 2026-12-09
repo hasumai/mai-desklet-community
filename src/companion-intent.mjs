@@ -65,8 +65,17 @@ export function createHoverIntent(){
  return {begin,observe,resetStroke:()=>resetStroke(previous)};
 }
 
-// Bound each presentation batch to an endpoint and the largest excursion
-// outside the straight trip on each axis. An out-and-back survives a zero net delta.
+// Only discard a button-up outlier when recent held samples agree on a resting point.
+export function releasePoint(samples,event){
+ const end={x:event.screenX,y:event.screenY},last=samples.at(-1);
+ if(!last||event.timeStamp<last.t||event.timeStamp-last.t>100)return end;
+ const recent=samples.filter(p=>last.t-p.t<=120);
+ if(recent.length<3||last.t-recent[0].t<28)return end;
+ if(recent.some(p=>Math.hypot(p.x-last.x,p.y-last.y)>5))return end;
+ return Math.hypot(end.x-last.x,end.y-last.y)>22?{x:last.x,y:last.y}:end;
+}
+
+// Retain the largest reversal as well as the final coalesced coordinate.
 export function carrySamples(x,y){
  let start=[x,y],end=[x,y],low=[x,y],high=[x,y],lastSign=[0,0];
  return {

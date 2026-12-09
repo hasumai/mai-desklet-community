@@ -1,4 +1,13 @@
 export default {
+  "拖动与互动": "Drag and interact",
+  "停在这里": "Stay here",
+  "撤销放置": "Undo placement",
+  "继续巡视": "Resume patrol",
+  "结束手势练习": "End gesture practice",
+  "练习手势（5 分钟）": "Practice gestures (5 min)",
+  "唤醒互动": "Resume interaction",
+  "互动短休（5 分钟）": "Pause pointer reactions (5 min)",
+  "快速甩动时沿最后的方向多投一小段。按 Shift 松手可精确放置，按 Alt 松手可停在原位。": "A quick flick adds momentum. Release with Shift for precise placement or Alt to stay at the landing spot.",
   "按 B 打开角标。": "Press B to open the badge.",
   "工作接力": "Work handoff",
   "开工问候": "Start-of-day greeting",
