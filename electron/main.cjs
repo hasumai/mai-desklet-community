@@ -431,7 +431,7 @@ if (hasLock) {
     });
     ipcMain.on('island:meeting-policy',(event,p)=>{
       if(!trusted(event)||!p||typeof p!=='object')return;
-      companion?.meeting?.({guest:p.guest===true,presentation:p.presentation===true,hidePreview:p.hidePreview===true,quietUntil:Number(p.quietUntil)||0,reminder:['water-due','schedule-due','focus-complete','rest-complete','weather-due','task-due','habit-due'].includes(p.reminder)?p.reminder:'',profile:['A','B','C'].includes(p.profile)?p.profile:'A',favorites:Array.isArray(p.favorites)?p.favorites.filter(x=>['hello','blink','breathe'].includes(x)):[],shown:typeof p.shown==='string'?p.shown.slice(0,80):'',breakRemaining:Number(p.breakRemaining)||0,greeting:p.greeting===true});
+      companion?.meeting?.({guest:p.guest===true,presentation:p.presentation===true,hidePreview:p.hidePreview===true,quietUntil:Number(p.quietUntil)||0,habit:p.reminder==='habit-due'&&['stand','eyes'].includes(p.habit)?p.habit:'',reminder:['water-due','schedule-due','focus-complete','rest-complete','weather-due','task-due','habit-due'].includes(p.reminder)?p.reminder:'',profile:['A','B','C'].includes(p.profile)?p.profile:'A',favorites:Array.isArray(p.favorites)?p.favorites.filter(x=>['hello','blink','breathe'].includes(x)):[],shown:typeof p.shown==='string'?p.shown.slice(0,80):'',breakRemaining:Number(p.breakRemaining)||0,greeting:p.greeting===true});
     });
     ipcMain.on('island:pet-traits',(event,p)=>{
       if(!trusted(event)||!p||![p.affinity,p.growth].every(v=>Number.isFinite(v)&&v>=0&&v<=1)||!['classic','paper','graphite'].includes(p.theme))return;

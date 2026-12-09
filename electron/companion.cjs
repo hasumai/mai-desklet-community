@@ -61,7 +61,32 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
  }
  const parcelHints=new Map();
  let receiptTimer,meeting={};
- function parcel(){if(meeting.guest||meeting.presentation)return null;if(meeting.shown)return {source:'preview',label:meeting.shown};if(meeting.reminder)return {source:'reminder',label:meeting.hidePreview?'一条提醒':meeting.reminder==='water-due'?'喝水提醒':'工作提醒'};if(meeting.greeting)return {source:'greeting',label:'开工问候'};const last=[...parcelHints].at(-1);return last?{source:last[0],label:meeting.shown||((meeting.hidePreview||meeting.presentation||meeting.guest)?'工作接力':last[1])}:null;}
+ const reminders={
+  'water-due':['drop','喝水时间'], 'focus-complete':['timer','专注完成'], 'rest-complete':['cup','休息结束'],
+  'schedule-due':['calendar','日程开始'], 'task-due':['flag','任务到期'], 'weather-due':['umbrella','下班带伞'],
+  'habit-due':['leaf','习惯提醒']
+ };
+ const handoffIcons={delivery:'file',export:'download',task:'bookmark',recovery:'inbox',vision:'crop'};
+ function parcel(){
+  if(meeting.guest||meeting.presentation)return null;
+  if(meeting.shown)return {source:'preview',icon:'view',label:meeting.shown};
+  if(meeting.reminder){
+   if(meeting.hidePreview)return {source:'reminder',icon:'bell',label:'有一条提醒',localized:true};
+   let [icon,label]=reminders[meeting.reminder]||['bell','有一条提醒'];
+   if(meeting.reminder==='habit-due'){
+    if(meeting.habit==='stand'){icon='stretch';label='起身活动';}
+    if(meeting.habit==='eyes'){icon='eye';label='护眼休息';}
+   }
+   return {source:'reminder',icon,label,localized:true};
+  }
+  if(meeting.greeting)return {source:'greeting',icon:'sun',label:'开工问候',localized:true};
+  const hint=[...parcelHints].at(-1);
+  if(!hint)return null;
+  const [source,label]=hint;
+  if(meeting.hidePreview)return {source,icon:'bell',label:'工作接力',localized:true};
+  const icon=source==='delivery'&&label==='已递交'?'check':handoffIcons[source];
+  return {source,icon,label};
+ }
  function setParcelHint(source,label){
   if(!['delivery','export','task','recovery','vision'].includes(source)||typeof label!=='string'||label.length>80)return;
   if(parcelHints.get(source)===(label||undefined))return;

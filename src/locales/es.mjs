@@ -1,4 +1,6 @@
 export default {
+  "工作接力": "Entrega de trabajo",
+  "开工问候": "Saludo de inicio de jornada",
   "先写日期或周期，再写任务：明天下午三点、每周一、每个工作日。": "Escribe una fecha o repetición antes de la tarea: mañana a las 3, cada lunes, cada día laborable.",
   "任务到期": "Vencimiento de tarea",
   "任务已到截止时间。": "Ha llegado el plazo de la tarea.",

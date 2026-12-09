@@ -1,4 +1,6 @@
 export default {
+  "工作接力": "Work handoff",
+  "开工问候": "Start-of-day greeting",
   "先写日期或周期，再写任务：明天下午三点、每周一、每个工作日。": "Start with a date or repeat rule, then the task: tomorrow 3pm, every Monday, every weekday.",
   "任务到期": "Task due",
   "任务已到截止时间。": "This task is due.",

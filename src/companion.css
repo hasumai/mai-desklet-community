@@ -45,3 +45,6 @@ button[data-file-drop] #glint{opacity:.72}
 }
 
 #parcel-mark{display:none;color:var(--pet-eye,var(--palette-fff));cursor:pointer}#pet[data-parcel] #parcel-mark{display:inline}
+
+#parcel-mark .parcel-back{fill:var(--pet-fill,var(--palette-000));stroke:var(--pet-stroke,none);stroke-width:.7}
+@media(forced-colors:active){#parcel-mark{color:CanvasText}#parcel-mark .parcel-back{fill:Canvas;stroke:CanvasText}}

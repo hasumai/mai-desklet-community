@@ -4,7 +4,7 @@
 
 MAI Desklet は、Windows の画面上部にタスク、集中タイマー、作業履歴をまとめるデスクトップアプリです。朝に今日の作業順を決め、作業中は次のタスクだけを開き、一日の終わりにタイムラインを振り返れます。スライムが画面の縁を歩くモードにすると、スライムが立ち止まった場所でもパネルを開けます。
 
-**[Windows x64 ベータ版をダウンロード](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.197)** · [リリース一覧](https://github.com/hasumai/mai-desklet-community/releases) · [不具合報告・要望](https://github.com/hasumai/mai-desklet-community/issues)
+**[Windows x64 ベータ版をダウンロード](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.198)** · [リリース一覧](https://github.com/hasumai/mai-desklet-community/releases) · [不具合報告・要望](https://github.com/hasumai/mai-desklet-community/issues)
 
 ![今日のダッシュボード。左に集中した時間帯とタスクの完了時点、右に時刻順の明細が表示されている](../media/today.png)
 
@@ -16,11 +16,13 @@ MAI Desklet は、Windows の画面上部にタスク、集中タイマー、作
 
 クイック入力で「毎週月曜日 週報」のような繰り返しを設定できます。期限、予定開始、集中終了や休憩を Windows 通知で受け取れます。削除したタスクはごみ箱から復元でき、週次レビューでは見積もりと累計集中時間を比較できます。バックアップの暗号化、トレイからの更新確認と任意の診断ログ出力にも対応します。
 
+デスクトップペットは、水滴で水分補給、旗でタスクの期限、カレンダーで予定開始を知らせます。バッジにポインターを合わせると説明が表示されます。
+
 ## インストールと初回操作
 
 週の開始日と日時の書式は端末の地域設定に従います。設定で週の開始（日曜・月曜）、12時間・24時間表示、水分量の単位（ml・米液量オンス）を選べます。TXT と新しく生成する AI 週報は画面の言語で出力されます。
 
-1. ダウンロードページの **Assets** を開き、`MAI-Desklet-0.3.0-beta.197-Setup-x64.exe` を選びます。Windows 10/11 x64 に対応しています。インストール後はスタートメニューの **MAI Desklet** から起動できます。Node.js のインストールやターミナルの常駐は不要です。
+1. ダウンロードページの **Assets** を開き、`MAI-Desklet-0.3.0-beta.198-Setup-x64.exe` を選びます。Windows 10/11 x64 に対応しています。インストール後はスタートメニューの **MAI Desklet** から起動できます。Node.js のインストールやターミナルの常駐は不要です。
 2. 初回設定を後で行う場合は「後で設定」を選びます。画面上部のパネルにポインターを合わせるか、クリックして展開します。左上の機能名をクリックするとカードを切り替えられます。
 3. `Ctrl + Alt + Q` を押して「明日15時 資料を確認」や「来週の金曜日 経費を提出」と入力します。保存前にプレビューで日時を確認できます。日付を省くと今日のタスクになります。
 4. 「タスク」でタスクを確認し、右上のダッシュボードアイコンから「タスクの優先度」を開きます。作業が終わったらタスクにチェックを入れます。「今日の履歴」に完了時刻が表示されます。
@@ -31,8 +33,8 @@ MAI Desklet は、Windows の画面上部にタスク、集中タイマー、作
 ベータ版のインストーラーは未署名です。同じリリースから対応する `.sha256` ファイルをダウンロードし、両方を保存したフォルダーで次の PowerShell コマンドを実行します。英字の大文字・小文字を区別せず、2つのハッシュが一致することを確認してください。
 
 ```powershell
-(Get-FileHash .\MAI-Desklet-0.3.0-beta.197-Setup-x64.exe -Algorithm SHA256).Hash
-Get-Content .\MAI-Desklet-0.3.0-beta.197-Setup-x64.exe.sha256
+(Get-FileHash .\MAI-Desklet-0.3.0-beta.198-Setup-x64.exe -Algorithm SHA256).Hash
+Get-Content .\MAI-Desklet-0.3.0-beta.198-Setup-x64.exe.sha256
 ```
 
 </details>

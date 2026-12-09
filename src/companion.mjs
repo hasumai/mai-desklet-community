@@ -455,9 +455,17 @@ for(const name of ['pointerdown','pointerup','pointermove','click'])parcelMark.a
 });
 api.onPose(p=>{
  if(Object.hasOwn(p,'parcel')){
-  if(p.parcel){button.dataset.parcel=p.parcel.source;button.title=p.parcel.label;button.setAttribute('aria-label',uiText('史莱姆 · ')+p.parcel.label);}
-  else{delete button.dataset.parcel;button.removeAttribute('title');button.setAttribute('aria-label',uiText('史莱姆'));}
-  parcelMark.querySelector('title').textContent=p.parcel?.label||'';
+  const parcel=p.parcel, glyph=byId('parcel-glyph');
+  const label=parcel?.localized?uiText(parcel.label):parcel?.label||'';
+  if(parcel){
+   button.dataset.parcel=parcel.source;
+   glyph.setAttribute('href','#badge-'+parcel.icon);
+   button.title=label;
+  }else{
+   delete button.dataset.parcel;glyph.removeAttribute('href');button.removeAttribute('title');
+  }
+  button.setAttribute('aria-label',label?uiText('史莱姆')+' · '+label:uiText('史莱姆'));
+  parcelMark.querySelector('title').textContent=label;
   if(p.kind==='parcel')return;
  }
  if(typeof p.duetQuiet==='boolean')duetQuiet=p.duetQuiet;
