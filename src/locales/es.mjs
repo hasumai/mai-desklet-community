@@ -1,4 +1,5 @@
 export default {
+  "按 B 打开角标。": "Pulsa B para abrir el distintivo.",
   "工作接力": "Entrega de trabajo",
   "开工问候": "Saludo de inicio de jornada",
   "先写日期或周期，再写任务：明天下午三点、每周一、每个工作日。": "Escribe una fecha o repetición antes de la tarea: mañana a las 3, cada lunes, cada día laborable.",
@@ -596,7 +597,7 @@ export default {
   "回看本轮专注与计划时段": "Mira hacia atrás el enfoque y el calendario de esta ronda.",
   "回答已复制": "Responder copied",
   "回答方式": "Método de respuesta",
-  "回车展开灵动岛，空格问 AI，M 移动，Esc 返回。": "Volver al coche para configurar la isla Vibrator, espacio pidiendo AI, M mover, Esc volver.",
+  "回车展开灵动岛，空格问 AI，M 移动，Esc 返回。": "Intro abre el panel, Espacio abre la IA, M mueve la mascota y Esc vuelve.",
   "回顾日期": "Examen de las fechas",
   "回顾范围": "Ámbito de examen",
   "固定时段": "Período de tiempo fijo",

@@ -8,7 +8,7 @@ const {displayMap,crossSeam,inBounds}=require('./companion-seam.cjs');
 const {taskbarEdges,hotEdges}=require('./companion-taskbar.cjs');
 const {edgePosition,moveOnEdge}=require('./companion-keyboard.cjs');
 const {edgeMask,patrolPlan,locate,startPatrol,advancePatrol}=require('./companion-patrol.cjs');
-const {receivedStart}=require('../src/companion-frames.mjs');
+const {badgeCenter,receivedStart}=require('../src/companion-frames.mjs');
 const {findAction,bodyPoseAt,playScore}=require('../src/companion-actions.mjs');
 const {createGait,createBodyMotion}=require('./companion-gait.cjs');
 const {skinPath}=require('../src/companion-carry.mjs');
@@ -71,13 +71,13 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
   if(meeting.guest||meeting.presentation)return null;
   if(meeting.shown)return {source:'preview',icon:'view',label:meeting.shown};
   if(meeting.reminder){
-   if(meeting.hidePreview)return {source:'reminder',icon:'bell',label:'有一条提醒',localized:true};
+   if(meeting.hidePreview)return {source:'reminder',id:meeting.reminderId,icon:'bell',label:'有一条提醒',localized:true};
    let [icon,label]=reminders[meeting.reminder]||['bell','有一条提醒'];
    if(meeting.reminder==='habit-due'){
     if(meeting.habit==='stand'){icon='stretch';label='起身活动';}
     if(meeting.habit==='eyes'){icon='eye';label='护眼休息';}
    }
-   return {source:'reminder',icon,label,localized:true};
+   return {source:'reminder',id:meeting.reminderId,icon,label,localized:true};
   }
   if(meeting.greeting)return {source:'greeting',icon:'sun',label:'开工问候',localized:true};
   const hint=[...parcelHints].at(-1);
@@ -98,11 +98,16 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
   send('parcel',{parcel:parcel()});
  }
  function clearParcelHints(){clearTimeout(receiptTimer);parcelHints.clear();send('parcel',{parcel:null});}
- function openParcel(source){
-  if(source==='reminder'){owner.webContents.send('island:meeting-command','review');return;}
-  if(source==='greeting'){duetRequest('hello','pet');return;}
-  if(!visible||!last||grip||fileTarget||returning||!parcelHints.has(source))return;
+ function openParcel(source,reminderId){
+  if(!visible||!last||grip||fileTarget||returning||meeting.guest||meeting.presentation)return;
+  if(source==='greeting'){if(parcel()?.source==='greeting')duetRequest('hello','pet');return;}
   const point={x:last.x+last.size/2,y:last.y+last.size/2,angle:last.angle,corner:last.corner};
+  if(source==='reminder'){
+   if(parcel()?.source==='reminder'&&reminderId&&reminderId===meeting.reminderId)
+    returnToIsland(point,false,false,undefined,{kind:'pet-reminder',id:reminderId});
+   return;
+  }
+  if(!parcelHints.has(source))return;
   const destination=source==='vision'?'vision-inbox':source==='task'?{kind:'task-relay',action:'resume-marker'}:source==='export'?'shelf-export':'recover-delivery';
   returnToIsland(point,false,false,undefined,destination);
  }
@@ -348,10 +353,12 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
   departTiming=setAway(next,token,reduced?null:pose);report();
   if(!next)reportPosition(clock(),true);
  }
+ let hasBadge=false;
  let nativeBounds=null,pendingView,view='0 0 64 64';
  function send(kind,extra={}){
   if(!loaded)return;
   if(kind==='traits'||kind==='depart')extra={...extra,lowActivity:!!(space?.state().simple||space?.state().quiet),duetQuiet:duet.quiet,parcel:parcel()};
+  if(Object.hasOwn(extra,'parcel'))hasBadge=Boolean(extra.parcel);
   const geometry=pendingView===undefined?{}:{viewBox:pendingView};
   pet.webContents.send('pet:pose',{kind,...traits,...extra,...geometry,handoff});pendingView=undefined;
  }
@@ -467,7 +474,7 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
    const fitted=fit(x,y,size,press<1?insidePadding(x,y,a,size,landing.pad):null);last={...p,x,y,size};tick=now;
    const display=targetDisplay?.();refreshBar(display);
    const cut=hotEdges(barMask,display?.bounds,last,size);
-   if(cut)hitRegion?.update(p.outline,size,cut,fitted);else hitRegion?.release();
+   if(cut)hitRegion?.update(p.outline,size,cut,fitted,hasBadge?badgeCenter(p.shape.face,p.shape.angle):null);else hitRegion?.release();
    if(press<1)send('landing',{shape:p.shape,angle:p.angle,travel:k,press:press*press*(3-2*press)});
    else{const approachX=landing.approachX;touchdown={at:now,impact:landing.impact};landing=null;phase='dock';send('dock',{angle:p.angle,shape:p.shape,approachX});}
    return;
@@ -505,7 +512,7 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
   const p=routePoint(a,size,distance,reduced?0:stretch,motion,pose);
   const fitted=fit(p.x,p.y,size);
   const display=targetDisplay?.();refreshBar(display);
-  if(!pressing)hitRegion?.update(p.outline,size,hotEdges(barMask,display?.bounds,p,size),fitted);
+  if(!pressing)hitRegion?.update(p.outline,size,hotEdges(barMask,display?.bounds,p,size),fitted,hasBadge?badgeCenter(p.shape.face,p.shape.angle):null);
   const kind=returning?phase:touchdown!==null?'dock':close?'look':resting?'idle':p.corner?'corner':'walk';
   if(!last||last.shape?.path!==p.shape.path||phase!==kind){
    const sample=reduced?undefined:{area:{x:0,y:0,width:a.width,height:a.height},size,distance,
@@ -607,7 +614,7 @@ function createCompanion({space,onQuietDock=()=>{},onPetWindowLost=()=>{},Browse
    const point={x:last.x+last.size/2,y:last.y+last.size/2,angle:last.angle,corner:last.corner};
    returnToIsland(point,false,false,undefined,{kind:'task-relay',action:'text',text:value});return;
   }
-  if(kind==='parcel-open'){openParcel(value);return;}
+  if(kind==='parcel-open'){if(value?.source==='reminder')openParcel('reminder',value.id);else openParcel(value);return;}
   if(kind==='drag-measured'){if(grip&&dragMeasure.active)dragMeasure.submitted(value);return;}
   if(['press','grab','expression','unpress','release','resume','file-leave'].includes(kind))setCadence(kind==='grab'||kind==='release'?activePeriod():32);
   if(['press','grab','file-enter','keyboard'].includes(kind))duet.cancel();

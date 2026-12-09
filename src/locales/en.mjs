@@ -1,4 +1,5 @@
 export default {
+  "按 B 打开角标。": "Press B to open the badge.",
   "工作接力": "Work handoff",
   "开工问候": "Start-of-day greeting",
   "先写日期或周期，再写任务：明天下午三点、每周一、每个工作日。": "Start with a date or repeat rule, then the task: tomorrow 3pm, every Monday, every weekday.",
@@ -596,7 +597,7 @@ export default {
   "回看本轮专注与计划时段": "Look back at the focus and schedule of this round.",
   "回答已复制": "Reply copied",
   "回答方式": "Answer Method",
-  "回车展开灵动岛，空格问 AI，M 移动，Esc 返回。": "Back to the car to set up the Vibrator Island, space asking AI, M move, Esc back.",
+  "回车展开灵动岛，空格问 AI，M 移动，Esc 返回。": "Enter opens the panel, Space opens AI, M moves the pet, and Esc returns.",
   "回顾日期": "Review of dates",
   "回顾范围": "Scope of review",
   "固定时段": "Fixed Time Period",

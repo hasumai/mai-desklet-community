@@ -395,7 +395,7 @@ export function carryShape(skin,surface,reduced,onRotation,onMeasured){
  }
  function stopCarry(){measurement=null;wallCap?.removeAttribute('d');patches=null;stuck.forEach(s=>s.clear());cancelAnimationFrame(carryFrame);carryFrame=0;landStart=landEnd=wall=null;}
  function pose(next,a,scale=1){
-  face=next;angle=a;onRotation?.(angle);
+  face=next;angle=a;onRotation?.(angle,face);
   surface.style.transform='translate('+next[0]+'px,'+next[1]+'px) rotate('+a+'deg) scale('+scale+') translate(-32px,-28px)';
  }
  function showEdge(){

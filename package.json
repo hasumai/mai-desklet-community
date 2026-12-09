@@ -1,6 +1,6 @@
 {
   "name": "mai-desklet-community",
-  "version": "0.3.0-beta.198",
+  "version": "0.3.0-beta.199",
   "description": "MAI Desklet for Windows — tasks, focus sessions and a desktop companion",
   "main": "electron/main.cjs",
   "private": true,

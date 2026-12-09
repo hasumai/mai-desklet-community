@@ -6,7 +6,7 @@ import {attachFileDrop} from './companion-files.mjs';
 import {carryShape} from './companion-carry.mjs';
 import {eyeAxisCorrection,boundedGaze,eyeOffsets,eyePose} from './companion-eyes.mjs';
 import {playScore,facePoseAt} from './companion-actions.mjs';
-import {createPoseFrames} from './companion-frames.mjs';
+import {badgeCenter,createPoseFrames} from './companion-frames.mjs';
 import {createActionDirector,createPlaybackAudit,horizontalSide} from './companion-director.mjs';
 const api=window.companion,byId=id=>document.getElementById(id),button=byId('pet'),motion=matchMedia('(prefers-reduced-motion:reduce)');
 let dragGaze=null,faceAngle=0;
@@ -14,9 +14,16 @@ const translate=([x,y])=>'translate('+x+'px,'+y+'px)';
 function setTracking(x,y){
  byId('tracking').style.transform=translate(boundedGaze(x,y,1.6,1.25));
 }
-function orientGaze(angle){
+const parcelMark=byId('parcel-mark');
+let faceCenter=[32,28],badgeHovered=false,badgeAction=null,pressedBadge;
+function positionBadge(){
+ const [x,y]=badgeCenter(faceCenter,faceAngle);
+ parcelMark.setAttribute('transform',`translate(${x-45} ${y-40})`);
+}
+function orientGaze(angle,center){
  byId('eye-axis').setAttribute('transform','rotate('+eyeAxisCorrection(angle)+' 32 28)');
- faceAngle=angle;
+ faceAngle=angle;if(center)faceCenter=center;
+ if(button.dataset.parcel)positionBadge();
  if(!dragGaze)return;
  const r=angle*Math.PI/180,[dx,dy]=dragGaze;
  byId('gaze').style.transform=translate(boundedGaze(3*(dx*Math.cos(r)+dy*Math.sin(r)),3*(dy*Math.cos(r)-dx*Math.sin(r)),4.7,4.7));
@@ -167,7 +174,7 @@ function open(ai,fromHover=false){
 }
 let petHoverOpen=true,petHoverDelay=650,petHoldDelay=480;
 function dwell(e,moved=false){
- if(!petHoverOpen)return;
+ if(!petHoverOpen||badgeHovered)return;
  if(pressed||returning||suppressHover||e.buttons||e.pointerType==='touch')return;
  if(hoverAnchor&&!moved)return;
  clearHover();hoverAnchor={x:e.screenX,y:e.screenY};hoverTimer=setTimeout(()=>open(false,true),petHoverDelay);
@@ -404,6 +411,7 @@ function interruptPointer(){
  release({pointerId:pressed.id},true);suppressHover=true;
 }
 const keyboard=companionKeyboard({
+ getBadge:()=>button.dataset.parcel==='preview'?null:badgeAction,openBadge:()=>api.command('parcel-open',badgeAction),
  button,description:byId('pet-key-help'),status:byId('pet-key-status'),
  command:value=>api.command('keyboard',value),activate:open,
  available:()=>!pressed&&!dragging&&!pendingTap&&!returning&&!button.hasAttribute('data-file-drop')&&!document.hidden,
@@ -449,23 +457,35 @@ api.onDuet?.(event=>{
  else continuePatrol();
  playDuet(event);
 });
-const parcelMark=byId('parcel-mark');
-for(const name of ['pointerdown','pointerup','pointermove','click'])parcelMark.addEventListener(name,e=>{
- e.stopPropagation();if(name==='click')api.command('parcel-open',button.dataset.parcel);
+parcelMark.addEventListener('pointerenter',()=>{badgeHovered=true;clearHover();cancelHoverOpen();});
+parcelMark.addEventListener('pointerleave',e=>{
+ badgeHovered=false;
+ if(e.relatedTarget?.nodeType&&button.contains(e.relatedTarget)&&!e.buttons)dwell(e);
+});
+for(const name of ['pointerdown','pointerup','pointermove','pointercancel','click'])parcelMark.addEventListener(name,e=>{
+ e.stopPropagation();
+ if(name==='pointerdown'){pressedBadge=badgeAction;return;}
+ if(name==='pointercancel'){pressedBadge=undefined;return;}
+ if(name==='click'){
+  if(badgeAction&&(pressedBadge===undefined||pressedBadge===badgeAction))api.command('parcel-open',badgeAction);
+  pressedBadge=undefined;
+ }
 });
 api.onPose(p=>{
  if(Object.hasOwn(p,'parcel')){
   const parcel=p.parcel, glyph=byId('parcel-glyph');
   const label=parcel?.localized?uiText(parcel.label):parcel?.label||'';
   if(parcel){
-   button.dataset.parcel=parcel.source;
+   button.dataset.parcel=parcel.source;positionBadge();
+   if(parcel.source!=='reminder')badgeAction=parcel.source;
+   else if(badgeAction?.id!==parcel.id||badgeAction?.source!=='reminder')badgeAction={source:'reminder',id:parcel.id};
    glyph.setAttribute('href','#badge-'+parcel.icon);
    button.title=label;
   }else{
-   delete button.dataset.parcel;glyph.removeAttribute('href');button.removeAttribute('title');
+   badgeAction=null;badgeHovered=false;delete button.dataset.parcel;glyph.removeAttribute('href');button.removeAttribute('title');
   }
   button.setAttribute('aria-label',label?uiText('史莱姆')+' · '+label:uiText('史莱姆'));
-  parcelMark.querySelector('title').textContent=label;
+  parcelMark.querySelector('title').textContent=label;keyboard.describe();
   if(p.kind==='parcel')return;
  }
  if(typeof p.duetQuiet==='boolean')duetQuiet=p.duetQuiet;
@@ -531,7 +551,7 @@ api.onPose(p=>{
   gazeSettle=setTimeout(()=>{button.dataset.gazeRest='';dragGaze=p.gaze||[0,0];orientGaze(faceAngle);},76);
   return;
  }
- if(p.kind==='depart'){clearCarryInput();clearTimeout(leaveTimer);lastLeave=-Infinity;hoverPointer=null;reading=false;clearEyeCue();againstWall=false;clearTimeout(openTimer);clearStroke();centerTracking();dragGaze=null;byId('gaze').style.transform='';returning=suppressHover=dragging=false;pressed=null;delete button.dataset.held;delete button.dataset.carried;clearCarryRest();shape.reset();clearHover();}
+ if(p.kind==='depart'){clearCarryInput();clearTimeout(leaveTimer);lastLeave=-Infinity;hoverPointer=null;badgeHovered=false;reading=false;clearEyeCue();againstWall=false;clearTimeout(openTimer);clearStroke();centerTracking();dragGaze=null;byId('gaze').style.transform='';returning=suppressHover=dragging=false;pressed=null;delete button.dataset.held;delete button.dataset.carried;clearCarryRest();shape.reset();clearHover();}
  if(['traits','orient'].includes(p.kind)||pressed||returning)return;
  if(p.kind==='depart'||p.kind==='dock'){
   if(p.kind==='dock')staticEyeCue('land');

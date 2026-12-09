@@ -46,21 +46,25 @@ function inputMode(type){
 
 function companionHitRegion(win,initialTouch=false){
  let signature='',lastOutline,extent=0,touch=initialTouch,geometry='';
- let previous=null,extended=false,cut=0,lastFrame,previousOrigin;
- function update(outline,size,hot=0,frame){
+ let previous=null,extended=false,cut=0,lastFrame,lastBadge,previousOrigin;
+ function update(outline,size,hot=0,frame,badge=null){
   if(!win.setShape||!outline?.length||!(size>0))return;
   const changedInset=(frame?.dx||0)!==(lastFrame?.dx||0)||(frame?.dy||0)!==(lastFrame?.dy||0);
-  lastOutline=outline;lastFrame=frame;
+  lastOutline=outline;lastFrame=frame;lastBadge=badge;
   const origin=frame?{x:frame.bounds.x+frame.dx,y:frame.bounds.y+frame.dy}:{x:0,y:0};
   const shifted=previousOrigin&&(origin.x!==previousOrigin.x||origin.y!==previousOrigin.y);
   if(cut!==hot||extent!==size){previous=null;extended=false;geometry='';}
   cut=hot;extent=size;
   const pad=Math.max(1,Math.min(touch?6:3,Math.round(size*(touch ? .115 : .05))));
-  const key=size+' '+pad+' '+outline.map(([x,y])=>
+  const badgeRect=badge&&{x:Math.floor((badge[0]-12)*size/64),y:Math.floor((badge[1]-12)*size/64),
+   width:Math.ceil((badge[0]+12)*size/64)-Math.floor((badge[0]-12)*size/64),
+   height:Math.ceil((badge[1]+12)*size/64)-Math.floor((badge[1]-12)*size/64)};
+  const key=(badgeRect?Object.values(badgeRect).join(','):'')+' '+size+' '+pad+' '+outline.map(([x,y])=>
    Math.round(x*size/64)+','+Math.round(y*size/64)).join(' ');
   if(key===geometry&&!extended&&!shifted&&!changedInset)return;
   const current=key===geometry?previous:regionRows(outline,size,pad);
   if(!current?.length)return;
+  if(key!==geometry&&badgeRect)current.push(badgeRect);
   // The renderer interpolates between the previous and latest native samples.
   // Cover both until the intermediate frame has finished, including at corners.
   extended=Boolean(previous&&(key!==geometry||shifted));
@@ -81,7 +85,7 @@ function companionHitRegion(win,initialTouch=false){
  function mode(value){
   if(value===undefined||touch===value)return;
   touch=value;previous=null;extended=false;geometry='';
-  if(lastOutline)update(lastOutline,extent,cut,lastFrame);
+  if(lastOutline)update(lastOutline,extent,cut,lastFrame,lastBadge);
  }
  win.webContents.on('input-event',(_e,input)=>mode(inputMode(input.type)));
  return {update,mode,release(){

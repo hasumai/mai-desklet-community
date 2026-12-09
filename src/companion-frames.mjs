@@ -2,6 +2,11 @@ import {cheekGlint} from './companion-glint.mjs';
 import {bodyPoseAt} from './companion-actions.mjs';
 // Distance follows the actual perimeter. Both feet can attach to different walls.
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+// Shared by the rendered cheek badge and the native window's input mask.
+export function badgeCenter(face,angle){
+ const radians=angle*Math.PI/180,c=Math.cos(radians),s=Math.sin(radians);
+ return [clamp(face[0]+18*(c-s),12,52),clamp(face[1]+18*(s+c),12,52)];
+}
 function edgeAt(area,t){
  const {width:w,height:h}=area,loop=2*(w+h);
  t=((t%loop)+loop)%loop;

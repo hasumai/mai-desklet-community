@@ -15,7 +15,7 @@ export function createMeetingDesk({document,snapshot,retire,deliver,focus,weathe
  const button=(label,run,parent)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=run;parent.append(b);return b;};
  const title=document.createElement('strong');title.id='meeting-desk-heading';title.textContent=uiText('提醒与隐私');header.append(title);button(uiText('关闭'),()=>panel.close(),header);
  const favorites=()=>policy.guest?[]:settings.favorites?.[policy.profile]||[];
- function reminderState(){const row=carried();return {reminder:row?.type||'',...(row?.type==='habit-due'&&row.habitId?{habit:row.habitId}:{})};}
+ function reminderState(){const row=carried();return {reminder:row?.type||'',...(row?{reminderId:row.id}:{}),...(row?.type==='habit-due'&&row.habitId?{habit:row.habitId}:{})};}
  const privacy=()=>({...policy,favorites:favorites(),quietApps:[],shown:peek,...reminderState(),breakRemaining:snapshot().focus?.mode==='rest'?snapshot().focus.endAt:0,greeting:!!greeting&&greeting.until>Date.now()&&greeting.shift===workPeriod(snapshot().finance,Date.now(),policy.zone)?.id&&!settings.shiftEnds?.includes(greeting.shift)&&!policy.presentation&&!policy.guest&&policy.quietUntil<=Date.now()});
  window.islandMeetingPrivacy=privacy;
  function sync(){document.documentElement.classList.toggle('guest-session',policy.guest);document.documentElement.classList.toggle('private-previews',policy.hidePreview);Object.assign(settings,{profile:policy.profile,hidePreview:policy.hidePreview,quietUntil:policy.quietUntil,zone:policy.zone,backup:policy.backup});localStorage.setItem(key,JSON.stringify(settings));sessionStorage.setItem(key,JSON.stringify({presentation:policy.presentation,guest:policy.guest}));send(privacy());window.dispatchEvent(new Event('island-meeting-privacy'));}
@@ -116,7 +116,7 @@ export function createMeetingDesk({document,snapshot,retire,deliver,focus,weathe
   if(book.mute[type]>Date.now()){book.settle(row.id,'later',book.mute[type]);return false;}
   return true;
  }
- function carried(){return book.rows.find(r=>r.id===settings.carried&&r.status==='pending')||(!settings.carried&&book.rows.findLast(r=>r.status==='pending'));}
+ function carried(){return book.rows.find(r=>r.id===settings.carried&&r.status==='pending')||book.rows.findLast(r=>r.status==='pending');}
  async function petAction(key){
   const row=carried();
   if(key==='review'&&row){act(row,'meeting');return;}
@@ -148,6 +148,10 @@ export function createMeetingDesk({document,snapshot,retire,deliver,focus,weathe
  }
  return {open,openHabits,tick,offer,book,policy,invitation,petAction,privacy,sync,
   revealTask(id){const card=snapshot().todos.find(t=>t.id===id);if(!card||policy.guest||!policy.hidePreview)return;open();cardId=id;peek=card.text;sync();paint();},
+  openReminder(id){
+   if(policy.guest||policy.presentation)return;
+   open(book.rows.some(r=>r.id===id)?id:null);
+  },
   mark(type,at){const r=book.rows.find(x=>x.type===type&&x.at===at&&x.status==='pending');if(r)book.settle(r.id,'done');},
   detail(type,at,id){const row=book.rows.find(r=>r.type===type&&r.at===at&&(!id||r.id===id));if(row)open(row.id);},
   exportPrefs(){return policy.backup&&!policy.guest?{favorites:[...favorites()]}:undefined;},

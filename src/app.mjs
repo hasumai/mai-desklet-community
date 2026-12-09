@@ -2205,10 +2205,15 @@ desktop?.onPetOpen?.(point=>{
    }
   }
  }
- if(pendingAlarms.size)return;
+ const reminder=point.destination?.kind==='pet-reminder'&&!point.files&&!point.automatic;
+ if(pendingAlarms.size){
+  if(!reminder)return;
+  dismissAlarm({carryAll:true});
+ }
  clearDockMotion();island.classList.add('dock-opening');
  openIsland(true,false);
- if(point.destination?.kind==='task-relay'&&!point.files&&!point.automatic)
+ if(reminder)meetingDesk?.openReminder(point.destination.id);
+ else if(point.destination?.kind==='task-relay'&&!point.files&&!point.automatic)
   window.dispatchEvent(new CustomEvent('island-task-relay',{detail:point.destination}));
  else if(point.destination==='vision-inbox'&&!point.automatic&&!point.files)window.dispatchEvent(new Event('island-vision-open'));
  else if(point.destination==='shelf-export'&&!point.automatic&&!point.files){showPage('files');openExportList(true);}
