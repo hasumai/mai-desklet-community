@@ -255,7 +255,10 @@ export function createAssistant({document,core,api,attachments,storeFile,onAdded
   const state=core.snapshot(),task=select([['','选任务'],...(state.todos||[]).filter(t=>!t.done).map(t=>[t.id,t.text])],state.activeFocus?.taskId||'','当前任务',()=>{}),notes=input('checkbox',uiText('附带备注'));
   const hm=m=>[Math.floor(m/60),m%60].map(n=>String(n).padStart(2,'0')).join(':');
   const noteLabel=node('label','',uiText('备注'));noteLabel.prepend(notes);
-  ctx.append(task,noteLabel,button(uiText('预览任务'),()=>{const t=state.todos.find(t=>t.id===task.value);if(t)preview.textContent=share=[t.text,...(t.timeBlocks||[]).map(b=>b.date+' '+hm(b.start)+'–'+hm(b.end)),notes.checked?t.notes:''].filter(Boolean).join('\n');}));
+  ctx.append(task,noteLabel,button(uiText('预览任务'),()=>{const t=state.todos.find(t=>t.id===task.value);if(!t)return;
+   const deadline=t.dueDate?uiText('截止：{0}',[t.dueDate,t.dueTime].filter(Boolean).join(' ')):'';
+   const blocks=(t.timeBlocks||[]).map(b=>b.date+' '+hm(b.start)+'–'+hm(b.end));
+   preview.textContent=share=[t.text,deadline,...blocks,notes.checked?t.notes:''].filter(Boolean).join('\n');}));
   const day=input('date',uiText('忙闲日期')),start=input('time',uiText('起始'),'13:00'),end=input('time',uiText('截止'),'18:00');
   ctx.append(day,start,end,button(uiText('预览忙闲'),()=>{if(!day.value||!start.value||!end.value||start.value>=end.value)throw Error('请选择日期与有效时段');const min=v=>Number(v.slice(0,2))*60+Number(v.slice(3)),lo=min(start.value),hi=min(end.value);
    const busy=(state.todos||[]).flatMap(t=>t.timeBlocks||[]).filter(b=>b.date===day.value&&b.end>lo&&b.start<hi).sort((a,b)=>a.start-b.start);

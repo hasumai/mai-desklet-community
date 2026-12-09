@@ -66,12 +66,12 @@ export function createVision({document,core,api,onChange,onOpen,onConfigure,onAd
   if(selectedDrafts.some(d=>!d.text.trim()))throw Error('请填写待办名称');
   if(selectedDrafts.some(d=>d.dueTime&&!d.dueDate))throw Error(uiText('请为带时间的草稿选择日期'));
   const source=await api.imageRetain(job.id);
-  const result=core.action('task-batch',{chain:job.chain===true,items:selectedDrafts.map(d=>({text:d.text,dueDate:d.dueDate,dueTime:d.dueTime,notes:d.notes,sourceQuote:d.quote,projectId:job.projectId,sourceImageId:job.id,sourceAttachmentId:source.id,sourceRegion:mapRegion(job.cropRegion,d.sourceRegion),attachments:[source.id]}))});
+  const result=core.action('task-batch',{chain:job.chain===true,items:selectedDrafts.map(d=>({text:d.text,dueDate:d.dueDate,dueTime:d.dueTime,notes:d.notes,sourceQuote:d.quote,projectId:job.projectId,sourceImageId:job.id,sourceAttachmentId:source.id,sourceRegion:mapRegion(job.cropRegion,d.sourceRegion),readingRegions:job.cropRegion?{[source.id]:job.cropRegion}:undefined,attachments:[source.id]}))});
   if(!result.ok)throw Error(result.error);job.added=result.todos.map(t=>t.id);job.confirmedDrafts=new Map(job.added.map((id,i)=>[id,selectedDrafts[i]]));job.drafts=[];changed();core.toast(uiText("已添加 {0} 条待办", result.todos.length));
   }finally{job.saving=false;document.defaultView.officeInteractionBusy=false;changed();}
  }
  let viewer=null;
- function mapRegion(outer,inner){if(!outer)return inner;if(!inner)return outer;const [x,y,w,h]=outer;return [x+w*inner[0],y+h*inner[1],w*inner[2],h*inner[3]];}
+ function mapRegion(outer,inner){if(!outer||!inner)return inner;const [x,y,w,h]=outer;return [x+w*inner[0],y+h*inner[1],w*inner[2],h*inner[3]];}
  function unmapRegion(outer,region){
   if(!outer||!region)return region;
   const [x,y,w,h]=outer;return [(region[0]-x)/w,(region[1]-y)/h,region[2]/w,region[3]/h].map(n=>Math.max(0,Math.min(1,n)));
