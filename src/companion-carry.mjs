@@ -1,5 +1,6 @@
 import {peelPose} from './companion-peel.mjs';
 import {pressAgainstWalls} from './companion-wall.mjs';
+import {frameBudget} from './companion-render-budget.mjs';
 import {cheekGlint} from './companion-glint.mjs';
 export {pressAgainstWalls};
 // Both contours live in the pet window's 64-unit coordinate system. Sampling the
@@ -7,9 +8,13 @@ export {pressAgainstWalls};
 const count=48;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const mix=(a,b,t)=>a+(b-a)*t;
+const sampledPaths=new WeakMap();
 function pointsOn(path){
+ const key=path.getAttribute('d'),cached=sampledPaths.get(path);
+ if(cached&&cached.key===key)return cached.points.map(p=>[...p]);
  const length=path.getTotalLength();
- return Array.from({length:count},(_,i)=>{const p=path.getPointAtLength(length*i/count);return [p.x,p.y];});
+ const points=Array.from({length:count},(_,i)=>{const p=path.getPointAtLength(length*i/count);return [p.x,p.y];});
+ sampledPaths.set(path,{key,points});return points.map(p=>[...p]);
 }
 function align(from,to){
  let best=0,score=Infinity;
@@ -232,7 +237,7 @@ export function carriedPose(rest,dx,dy,bellyX=dx,bellyY=dy,unload=0,twist=null){
  return {points,face,angle:bellyX*5};
 }
 // Exact underdamped step: response is independent of monitor frame rate.
-function followHand(axis,target,dt,damping=22,frequency=28){
+export function followHand(axis,target,dt,damping=22,frequency=28){
  const seconds=dt/1000,delta=axis.value-target;
  const wave=Math.sin(frequency*seconds),cos=Math.cos(frequency*seconds),decay=Math.exp(-damping*seconds);
  const b=(axis.speed+damping*delta)/frequency;
@@ -330,7 +335,7 @@ export function releasePose(pose,travel,vx,vy){
  });
  return {...pose,points};
 }
-export function carryShape(skin,surface,reduced,onRotation,onMeasured){
+export function carryShape(skin,surface,reduced,onRotation,onMeasured,onOutline){
  const glint=skin.ownerSVGElement?.querySelector('#glint');
  const wallCap=skin.ownerSVGElement?.querySelector('#wall-cap');
  const template=document.createElementNS('http://www.w3.org/2000/svg','path');
@@ -341,11 +346,11 @@ export function carryShape(skin,surface,reduced,onRotation,onMeasured){
  const tangentHistory=[];
  const inertia=[{value:0,speed:0},{value:0,speed:0}];
  const belly=[{value:0,speed:0},{value:0,speed:0}];
- let measurement=null,flank=null;
+ let measurement=null,flank=null,recordOutline=false,budget=frameBudget(),refreshRate=60;
  let handX=0,handY=0,handAt=0,patches=null,home;
  function snapshot(){return {points:pointsOn(skin),face:[...face],angle};}
  function paintPose(p,measure,drawAt){
-  const path=skinPath(p.points,mode==='carried');
+  const path=skinPath(p.points,mode==='carried'&&budget.level<3);
   if(mode==='carried'){
    // Measure the actual carried contour, including the pointed or flattened flank.
    const xs=p.points.map(q=>q[0]),lo=Math.min(...xs),hi=Math.max(...xs);
@@ -357,16 +362,17 @@ export function carryShape(skin,surface,reduced,onRotation,onMeasured){
   const caps=p.caps?.length?p.caps.map(skinPath).join(' '):null;
   const fitted=(mode==='carried'&&(patches||wall?.sides.some(Boolean)))||mode==='returning'
    ?supportedFace(p.points,p.face):{face:p.face,scale:1};
-  const highlight=glint&&cheekGlint(p.points,fitted.face,p.angle);
+  const highlight=glint&&!budget.level&&cheekGlint(p.points,fitted.face,p.angle);
   const submitAt=measure?performance.now():0;
   skin.setAttribute('d',path);
   if(caps)wallCap?.setAttribute('d',caps);else if(wallCap?.hasAttribute('d'))wallCap.removeAttribute('d');
-  if(glint)glint.setAttribute('d',highlight);
+  if(glint)glint.setAttribute('d',highlight||'');
+  if(recordOutline&&mode==='carried')onOutline?.(p.points);
   pose(fitted.face,p.angle,fitted.scale);
   if(measure)onMeasured?.({id:measure.id,wait:drawAt-measure.at,geometry:submitAt-drawAt,submit:performance.now()-submitAt});
  }
  function carryDraw(time){
-  const measure=measurement,drawAt=measure?performance.now():0;
+  const measure=measurement,drawAt=performance.now();
   measurement=null;
   const dt=Math.min(64,Math.max(1,time-lastTime));lastTime=time;
   const still=reduced(),k=still?1:1-Math.exp(-dt/34);
@@ -378,7 +384,7 @@ export function carryShape(skin,surface,reduced,onRotation,onMeasured){
   const relaxation=still?0:Math.max(0,1-drive*Math.min(1,Math.hypot(handX,handY)*3));
   unload=still?0:mix(unload,relaxation,1-Math.exp(-dt/(relaxation>unload?150:36)));
   if(Math.abs(unload-relaxation)<.002)unload=relaxation;
-  const twist=still?null:carryTwist(tangentHistory,time);
+  const twist=still||budget.level>=2?null:carryTwist(tangentHistory,time);
   const free=carriedPose(rest,still?0:inertia[0].value,still?0:inertia[1].value,still?0:belly[0].value,still?0:belly[1].value,unload,twist);
   if(!still&&wall?.home){
    const target=wall.home.map(v=>clamp(v,3,61));
@@ -398,7 +404,9 @@ export function carryShape(skin,surface,reduced,onRotation,onMeasured){
   current=next;
   const gap=Math.max(...current.points.map(([x,y],i)=>Math.hypot(x-goal.points[i][0],y-goal.points[i][1])),Math.abs(arc(current.angle,goal.angle)));
   if(gap<.035)current=goal;
-  paintPose(peelPose(source,current,still?null:patches,home),measure,drawAt);carryFrame=unload===relaxation&&current===goal&&!movingX&&!movingY&&!bellyMovingX&&!bellyMovingY&&(!twist||!twist.some(Boolean))&&(still||!drive||(!handX&&!handY))?0:requestAnimationFrame(carryDraw);
+  paintPose(peelPose(source,current,still?null:patches,home),measure,drawAt);
+  budget.sample(performance.now()-drawAt);
+  carryFrame=unload===relaxation&&current===goal&&!movingX&&!movingY&&!bellyMovingX&&!bellyMovingY&&(!twist||!twist.some(Boolean))&&(still||!drive||(!handX&&!handY))?0:requestAnimationFrame(carryDraw);
  }
  function updateCarry(dx,dy,contact,peel){
   patches=peel||null;
@@ -435,6 +443,8 @@ export function carryShape(skin,surface,reduced,onRotation,onMeasured){
   tween({points:pointsOn(template),face:edge.face,angle:edge.angle},140,showEdge);
  }
  return {
+  record(value){recordOutline=value;},
+  refresh(hz){if(Number.isFinite(hz)&&hz!==refreshRate){refreshRate=hz;budget=frameBudget(hz);}},
   dropSkin:()=>landStart||snapshot(),
   edge(shape,docked){
    edge=shape;
@@ -488,6 +498,7 @@ export function carryShape(skin,surface,reduced,onRotation,onMeasured){
    const raw=press>0?blendPose(landTouch,landEnd,press):blendPose(landStart,landTouch,travel);
    paintPose(!reduced()&&press===0&&dropVelocity?releasePose(raw,travel,...dropVelocity):raw);
   },
+  suspend(){measurement=null;cancelAnimationFrame(carryFrame);cancelAnimationFrame(frame);frame=carryFrame=0;},
   reset:showEdge
  };
 }

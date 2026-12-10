@@ -4,6 +4,7 @@ import {duetPlayer} from './joint-play-ui.mjs';
 import {companionKeyboard} from './companion-keyboard.mjs';
 import {surfaceGesture,createHoverIntent,pointerSamples,carrySamples,releasePoint} from './companion-intent.mjs';
 import {attachFileDrop} from './companion-files.mjs';
+import {pairedFrame} from './companion-render-budget.mjs';
 import {carryShape} from './companion-carry.mjs';
 import {eyeAxisCorrection,boundedGaze,eyeOffsets,eyePose} from './companion-eyes.mjs';
 import {playScore,facePoseAt} from './companion-actions.mjs';
@@ -29,20 +30,21 @@ function orientGaze(angle,center){
  const r=angle*Math.PI/180,[dx,dy]=dragGaze;
  byId('gaze').style.transform=translate(boundedGaze(3*(dx*Math.cos(r)+dy*Math.sin(r)),3*(dy*Math.cos(r)-dx*Math.sin(r)),4.7,4.7));
 }
-const shape=carryShape(byId('skin'),byId('surface'),()=>motion.matches,orientGaze,sample=>api.command('drag-measured',sample));
+const shape=carryShape(byId('skin'),byId('surface'),()=>motion.matches,orientGaze,sample=>api.command('drag-measured',sample),points=>api.command('outline-sample',points));
 let lastFlank='';
 const framePlayer=createPoseFrames(value=>shape.edge(value,false),()=>performance.now(),
  fn=>requestAnimationFrame(fn),id=>cancelAnimationFrame(id));
 const director=createActionDirector(Math.random,performance.now()),audit=createPlaybackAudit();
 Object.defineProperty(window,'companionPlaybackSnapshot',{value:()=>audit.snapshot()});
 let animations=[],pressed=null,dragging=false,returning=false,hoverTimer,repeatTimer,group='idle',hoverAnchor=null,affinity=0,suppressHover=false;
+let covered=false,battery=false,fullscreen=false,locatorTimer;
 let lowActivity=false,focusQuiet=false,duetQuiet=false,socialRestUntil=0,menuHoverBlocked=false;
 let activeUntil=0,activeKind='',openTimer,ambientAt=0,chainNext=false,lastAngle=0,travelSign=1,chainSign=1;
 let auditTimer,auditFrame,auditPlaying=false;
 let cueTimer,againstWall=false;
 function clearEyeCue(){clearTimeout(cueTimer);delete button.dataset.eyeCue;}
-function staticEyeCue(kind){
- if(!motion.matches)return;
+function staticEyeCue(kind,force=false){
+ if(!force&&!motion.matches)return;
  clearEyeCue();button.dataset.eyeCue=kind;
  cueTimer=setTimeout(clearEyeCue,kind==='land'?340:240);
 }
@@ -58,7 +60,7 @@ function closeAnimation(){
 }
 function continuePatrol(){
  clearTimeout(repeatTimer);
- if(lowActivity||focusQuiet||duetQuiet||document.hidden||pressed||dragging||returning||button.hasAttribute('data-stroking')||motion.matches)return;
+ if(covered||battery||lowActivity||focusQuiet||duetQuiet||document.hidden||pressed||dragging||returning||button.hasAttribute('data-stroking')||motion.matches)return;
  const wait=Math.max(ambientAt,activeUntil)-performance.now();
  if(wait>1){repeatTimer=setTimeout(continuePatrol,wait);return;}
  const chainIn=chainNext&&group==='walk';
@@ -197,12 +199,12 @@ function brush(vector,now,speed){
 }
 function open(ai,fromHover=false){
  if(returning||dragging||pressed)return;
- hoverOpening=fromHover;returning=true;centerTracking();clearHover();api.command('hold');paint('return',230,{side:horizontalSide(lastAngle)});
- clearTimeout(openTimer);openTimer=setTimeout(()=>{if(returning)api.command('open',ai);},motion.matches?0:230);
+ hoverOpening=fromHover;returning=true;centerTracking();clearHover();api.command('hold');if(!battery&&!fullscreen&&!button.hasAttribute('data-locating'))paint('return',230,{side:horizontalSide(lastAngle)});
+ clearTimeout(openTimer);openTimer=setTimeout(()=>{if(returning)api.command('open',ai);},motion.matches||battery||fullscreen||button.hasAttribute('data-locating')?0:230);
 }
 let petHoverOpen=true,petHoverDelay=650,petHoldDelay=480;
 function dwell(e,moved=false){
- if(!petHoverOpen||badgeHovered)return;
+ if(!petHoverOpen||badgeHovered||fullscreen||button.hasAttribute('data-locating'))return;
  if(pressed||returning||suppressHover||menuHoverBlocked||tired(performance.now())||e.buttons||e.pointerType==='touch')return;
  if(hoverAnchor&&!moved)return;
  clearHover();hoverAnchor={x:e.screenX,y:e.screenY};hoverTimer=setTimeout(()=>open(false,true),petHoverDelay);
@@ -561,7 +563,27 @@ for(const name of ['pointerdown','pointerup','pointermove','pointercancel','clic
   pressedBadge=undefined;
  }
 });
+const peerContactFrames=pairedFrame(window,p=>{
+ const skin=byId('skin'),weight=Math.abs(p.contact)/16;
+ skin.style.transformOrigin=p.contact<0?'left center':'right center';
+ skin.style.transform=weight&&!motion.matches?'scale('+ (1+weight*.13)+','+(1-weight*.045)+')':'';
+});
 api.onPose(p=>{
+ if(['cancel-input','depart','dock','visibility'].includes(p.kind)){peerContactFrames.clear();if(p.kind==='depart'||p.kind==='dock')byId('skin').style.transform='';}
+ if(p.kind==='relay-focus'){staticEyeCue('wall',true);return;}
+ if(p.kind==='record-outline'||p.kind==='end-outline'){shape.record?.(p.kind==='record-outline');return;}
+ if(p.hz)shape.refresh?.(p.hz);
+ if(p.kind==='visibility'){
+  covered=p.covered===true;button.toggleAttribute('data-covered',covered);
+  if(covered){interruptPointer();framePlayer.reset();clearTimeout(repeatTimer);closeAnimation();shape.suspend?.();clearHover();}
+  else shape.reset();
+  return;
+ }
+ if(covered&&['orient','carry','landing','walk','look','idle','corner'].includes(p.kind))return;
+ if(typeof p.fullscreen==='boolean'){fullscreen=p.fullscreen;if(fullscreen)cancelHoverOpen();}
+ if(typeof p.onBattery==='boolean'&&battery!==p.onBattery){battery=p.onBattery;document.documentElement.classList.toggle('low-power',battery);if(battery){framePlayer.reset();closeAnimation();clearTimeout(repeatTimer);}}
+ if(p.kind==='locate'){const trail=byId('locator-trail');trail.setAttribute('d',p.direction<0?'M60 43 Q52 52 35 44':'M4 43 Q12 52 29 44');trail.setAttribute('transform','rotate('+(p.angle||0)+' 32 32)');button.dataset.locating='';clearTimeout(locatorTimer);locatorTimer=setTimeout(()=>delete button.dataset.locating,3200);return;}
+ if(p.kind==='resume-local'){returning=false;delete button.dataset.locating;clearCarryRest();changePhase('idle');return;}
  if(Object.hasOwn(p,'parcel')){
   const parcel=p.parcel, glyph=byId('parcel-glyph');
   const label=parcel?.localized?uiText(parcel.label):parcel?.label||'';
@@ -580,10 +602,7 @@ api.onPose(p=>{
  }
  if(typeof p.duetQuiet==='boolean')duetQuiet=p.duetQuiet;
  if(p.kind==='island-contact'){
-  const skin=byId('skin'),weight=Math.abs(p.contact)/16;
-  skin.style.transformOrigin=p.contact<0?'left center':'right center';
-  skin.style.transform=weight&&!motion.matches?'scale('+ (1+weight*.13)+','+(1-weight*.045)+')':'';
-  return;
+  peerContactFrames.submit(p);return;
  }
  if(typeof p.pointerApproached==='boolean'){
   pointerApproached=p.pointerApproached;
@@ -599,7 +618,7 @@ api.onPose(p=>{
   socialRestUntil=performance.now()+p.socialRest;
   if(p.socialRest){clearHover();cancelHoverOpen();clearStroke();gesture.reset();centerTracking();}
  }
- if(p.kind==='cancel-input'){interruptPointer();return;}
+ if(p.kind==='cancel-input'){clearTimeout(locatorTimer);delete button.dataset.locating;peerContactFrames.clear();byId('skin').style.transform='';shape.record?.(false);interruptPointer();return;}
  if(p.kind==='undo-start'){framePlayer.reset();shape.undo?.();return;}
  if(p.kind==='depart'){
   fileDrop.reset();clearTap(false);clearTimeout(longTimer);latched=shiftDown=false;penNear=null;
@@ -637,7 +656,7 @@ api.onPose(p=>{
   root.dataset.theme=p.theme;
  }
  if(p.kind==='landing'){framePlayer.reset();shape.land(p.shape,p.angle,p.travel,p.press);return;}
- if(p.sample&&!motion.matches&&!document.hidden){
+ if(p.sample&&!battery&&!motion.matches&&!document.hidden){
   framePlayer.sample(p.sample);
  }else if(p.shape){
   framePlayer.reset();shape.edge(p.shape,p.kind==='dock');
@@ -659,6 +678,7 @@ api.onPose(p=>{
  if(['traits','orient'].includes(p.kind)||pressed||returning)return;
  if(p.kind==='depart'||p.kind==='dock'){
   if(p.kind==='dock')staticEyeCue('land');
+  if(battery){framePlayer.reset();changePhase('idle');return;}
   group='idle';
   const side=p.kind==='dock'?(p.approachX??horizontalSide(lastAngle)):horizontalSide(lastAngle,true)*travelSign;
   paint(p.kind,p.kind==='dock'?820:1050,{side,cutoverAt:p.kind==='depart'?p.cutoverAt:undefined});

@@ -18,7 +18,11 @@ function createDragMeasure(){
   result=['灵动岛 '+version+' · 拖动测量（'+reason+'）',...segments.map((s,i)=>{
    const timing=s.intervals.length<5?'样本不足，请持续拖动':distribution(s.intervals);
    const stages=[['采样后等待',s.wait],['几何计算',s.geometry],['SVG 提交',s.submit]];
-   return (i+1)+'. '+s.description+'\n刷新回调 '+s.frames+' 次 · 窗口更新 '+s.moves+' 次 · '+timing+'\n'+
+   const ranked=stages.filter(([,v])=>v.length).map(([label,v])=>{
+    const sorted=[...v].sort((a,b)=>a-b);return {label,p95:sorted[Math.ceil(.95*sorted.length)-1]};
+   }).sort((a,b)=>b.p95-a.p95);
+   const bottleneck=ranked.length?' · P95 max: '+ranked[0].label+' '+ranked[0].p95.toFixed(1)+' ms':'';
+   return (i+1)+'. '+s.description+bottleneck+'\n刷新回调 '+s.frames+' 次 · 窗口更新 '+s.moves+' 次 · '+timing+'\n'+
     stages.map(([label,values])=>label+'（'+values.length+' 帧） '+distribution(values)).join('\n');
   }),'等待统计主进程采样后及渲染端收件至处理的排队时间。几何含窗口定位；SVG 提交统计界面写入。系统输入延迟、跨进程传输和显示器实际呈现未计入。'].join('\n');
   pending.clear();started=null;segments=[];

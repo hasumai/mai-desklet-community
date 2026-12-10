@@ -37,6 +37,10 @@
       <button id="alarm-weather-open" type="button" aria-label="查看通勤天气" title="查看通勤天气" hidden data-i18n="title aria-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 18 0H3Zm9 0v7a2 2 0 0 0 4 0"/></svg></button>
     </div>
     <div class="alarm-message" id="alarm-message" role="alert" aria-atomic="true"></div>
+    <button id="peer-locate" type="button" title="定位桌宠" aria-label="定位桌宠" data-i18n="title aria-label">⌖</button>
+    <output id="peer-beacon" hidden aria-live="polite"></output>
+    <span id="pet-owner-status" class="sr-only" aria-live="off" aria-atomic="true"></span>
+    <span id="clock-hit-point" aria-hidden="true" hidden></span>
     <output id="pet-file-capacity" hidden aria-live="polite"></output>
     <div class="expanded" id="expanded" inert>
       <section id="pet-office-brief" aria-labelledby="pet-brief-label" hidden>
@@ -250,6 +254,7 @@
               <label data-i18n="text"><input type="checkbox" id="pet-steady">手稳容差</label>
               <label data-i18n="text"><input type="checkbox" id="pet-click-hint">显示点击提示</label>
               <label data-i18n="text"><input type="checkbox" id="pet-clock">显示收起时钟</label>
+              <label><input id="pet-announce" type="checkbox"><span data-i18n="text">播报桌宠位置变化</span></label>
               <button type="button" id="pet-side-learn" data-i18n="text">示范抚摸侧键</button><button type="button" id="pet-side-clear" hidden data-i18n="text">解除侧键</button>
               <label title="用手指长按史莱姆，保持接触即可移动" data-i18n="text title"><input type="checkbox" id="pet-long-press">长按抓取</label>
               <label title="用鼠标点一次拿起，再点一次放下；按 Esc 取消" data-i18n="text title"><input type="checkbox" id="pet-click-place">点取点放</label>

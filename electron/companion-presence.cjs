@@ -33,11 +33,11 @@ function peekSchedule(now){
   return now()>=earliest;
  }};
 }
-function createPresence(win,onDesktop){
- let sampling=null,child=null,reader,pending=null,timer,restartAfter=0,enabled=false;
+function createPresence(win,onDesktop,getPet=()=>null,onTransport=()=>{}){
+ let verified=false,sampling=null,child=null,reader,pending=null,timer,restartAfter=0,enabled=false;
  const neutral={onDesktop:true,caret:null,fullscreen:null};
  function finish(value){clearTimeout(timer);const resolve=pending;pending=null;resolve?.(value);}
- function stop(){if(!child)return;const old=child;child=null;reader.close();old.stdin.end();finish(neutral);}
+ function stop(){if(!child)return;const old=child;child=null;reader.close();old.stdin.end();finish({...neutral,onDesktop:false});}
  function start(){
   if(child||!enabled||Date.now()<restartAfter||process.platform!=='win32'||!win.getNativeWindowHandle)return;
   const exe=path.join(__dirname.replace(/app\.asar(?=[\\/])/,'app.asar.unpacked'),'compact/bin/PresenceContext.exe');
@@ -45,16 +45,17 @@ function createPresence(win,onDesktop){
   reader=createInterface({input:instance.stdout});
   reader.on('line',line=>{
    if(child!==instance)return;
-   if(line==='present'||line==='away'){onDesktop(line==='present');return;}
+   if(line==='transport:up'||line==='transport:down'){onTransport(line==='transport:up');return;}
+   if(line==='present'||line==='away'){verified=line==='present';onDesktop(verified);return;}
    try{const sample=JSON.parse(line);if(typeof sample.onDesktop==='boolean')finish(sample);}catch{}
   });
-  const ended=()=>{if(child!==instance)return;child=null;finish(neutral);onDesktop(true);restartAfter=Date.now()+5000;};
+  const ended=()=>{if(child!==instance)return;child=null;verified=false;finish({...neutral,onDesktop:false});onDesktop(false);restartAfter=Date.now()+5000;};
   instance.once('error',ended);instance.once('exit',ended);instance.stdin.on('error',ended);
  }
  return {
   setEnabled(value){enabled=value;if(value)start();else stop();},
-  sample(){start();if(!child)return Promise.resolve(neutral);if(pending)return sampling;
-   return sampling=new Promise(resolve=>{pending=resolve;timer=setTimeout(()=>{finish({...neutral,onDesktop:false});stop();},1800);child.stdin.write('sample\n');});},
+  sample(){start();if(!child)return Promise.resolve({...neutral,onDesktop:verified});if(pending)return sampling;
+   return sampling=new Promise(resolve=>{pending=resolve;timer=setTimeout(()=>{verified=false;finish({...neutral,onDesktop:false});stop();onDesktop(false);},1800);const peer=getPet();child.stdin.write((peer?'sample '+peer:'sample')+'\n');});},
   close(){enabled=false;stop();}
  };
 }

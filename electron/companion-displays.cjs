@@ -45,8 +45,13 @@ function displayTopology(){
   function refresh(list,primaryId,preferred,busy=false){
     const before=geometry(active),oldMenu=menuKey,oldName=names.get(active?.id)?.full;
     const lastById=new Map(displays.map(d=>[d.id,d]));
-    const valid=[];
-    for(const d of list){
+    const valid=[],seen=new Set();
+    // Windows may briefly enumerate both mirrored outputs with the same desktop bounds.
+    const ordered=[...list].sort((a,b)=>Number(b.id===primaryId)-Number(a.id===primaryId));
+    for(const d of ordered){
+      const key=d.bounds&&[d.bounds.x,d.bounds.y,d.bounds.width,d.bounds.height].join('/');
+      if(key&&seen.has(key))continue;
+      if(key&&usableArea(d.workArea))seen.add(key);
       if(usableArea(d.workArea)){
         valid.push({...d,workArea:{...d.workArea},bounds:d.bounds&&{...d.bounds}});
       }else if(lastById.has(d.id)){

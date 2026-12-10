@@ -19,7 +19,7 @@ function updateFields(item,p){
     !Array.isArray(targets)||targets.length>100||targets.some(t=>typeof t!=='string'||t.length>256))throw Error('递交选择无效');
  Object.assign(item,{files,selected:[...new Set(selected)],targetIds:[...new Set(targets)]});
 }
-function createRelayLife({directory,blocked,display,displays,move,emit}){
+function createRelayLife({directory,blocked,unavailable=()=>false,display,displays,move,emit}){
  const filename=path.join(directory,'delivery-draft-v1.json');
  let active=null,saved=null,documentGeneration=0;
  try{
@@ -42,7 +42,7 @@ function createRelayLife({directory,blocked,display,displays,move,emit}){
  function interrupt(reason){if(reason==='reload')documentGeneration++;pause(reason);}
  function call(op,p){
   if(op==='list')return list();
-  if(blocked())return fail('桌面已锁定，解锁后再继续');
+  if(blocked())return fail(unavailable()?'接收端在其他桌面':'桌面已锁定，解锁后再继续');
   if(op==='begin'){
    const next={id:randomUUID(),lease:randomUUID(),phase:'ready',owner:documentGeneration,reason:'',displayId:display()};updateFields(next,p);
    if(active)pause('replaced');active=next;return {ok:true,id:next.id,lease:next.lease};

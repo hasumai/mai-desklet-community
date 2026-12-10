@@ -26,6 +26,13 @@ contextBridge.exposeInMainWorld('islandDesktop', Object.freeze({
     idle:()=>ipcRenderer.invoke('island:music','idle')
   }),
   onPetSeatReturn:fn=>{const listen=(_,edge)=>fn(edge);ipcRenderer.on('island:pet-seat-return',listen);return ()=>ipcRenderer.removeListener('island:pet-seat-return',listen);},
+  onRenderPolicy:fn=>subscribe('island:render-policy',fn),
+  relayFocus:()=>ipcRenderer.send('island:relay-focus'),
+  onPeerBearing:fn=>subscribe('island:peer-bearing',fn),
+  onSurfaceReset:fn=>subscribe('island:surface-reset',fn),
+  locatePeer:()=>ipcRenderer.send('island:peer-locate'),
+  onPeerSignal:fn=>subscribe('island:peer-signal',fn),
+  onPeerStatus:fn=>subscribe('island:peer-status',fn),
   onPetPlaceName:fn=>{const listener=(_,request)=>fn(request);ipcRenderer.on('island:pet-place-name',listener);return ()=>ipcRenderer.removeListener('island:pet-place-name',listener);},
   petQuietAction:(action,value)=>ipcRenderer.invoke('island:pet-space',action,value),
   petPreference:(action='get',value)=>ipcRenderer.invoke('island:pet-preference',action,value),

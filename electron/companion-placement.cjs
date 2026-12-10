@@ -118,7 +118,7 @@ function clockDropLayout(){
   local={x:left*sx,y:top*sy,width:width*sx,height:height*sy,revision:sequence,skin:{width:1,height:1,points}};
   return true;
  }
- function target(current){
+ function target(current=bounds){
   if(!local||!current||current.width!==bounds.width||current.height!==bounds.height)return null;
   return {...local,x:current.x+local.x,y:current.y+local.y};
  }

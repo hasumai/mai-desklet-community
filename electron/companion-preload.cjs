@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('companion',{
  onPose(fn){
   ipcRenderer.on('pet:pose',(_,pose)=>{
    if(pose.kind==='depart')currentHandoff=pose.handoff;
-   updatePresentation(pose.kind);
+   updatePresentation(pose.kind==='visibility'&&pose.covered?'cancel-input':pose.kind);
    fn(pose);
   });
  },

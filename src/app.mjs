@@ -8,7 +8,7 @@ import { createPetBrief } from './pet-office-brief.mjs';
 import { mountPetTransfer } from './companion-transfer.mjs';
 import { createHoverIntent } from './companion-intent.mjs';
 import { createEyeInteraction } from './eye-interaction.mjs';
-import { createIslandSeam, playCompactFusion } from './compact-fusion.mjs';
+import { createIslandSeam, playCompactFusion, sampleClockOutline, pairedFrame } from './compact-fusion.mjs';
 import { shellGeometry, shellPath, contourDelta } from './shell-outline.mjs';
 import {previewDayChange,dayPreview,formatSlots,reconciliation} from './finance-preview.mjs';
 import {ledgerAmount} from './model.mjs';
@@ -137,6 +137,7 @@ const subviewAnimations = new Map();
 const motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 const reducedMotion = () => motionPreference?.matches === true;
 let islandContact=0,contactSnapshot=null,clockRevision=null,clockSampleKey='';
+let clockRect=null,clockRectFrame=0;
 let shellGeometryCache, renderedGeometry, renderedDepth, renderedCenter, depthMotion, shellLastFrame, openFocusTimer;
 let backgroundAnimation,shellPressFrame,shellPressActive=false,shellPressDepth=0,shellPressCenter=.5,shellPressTarget=.5,shellPressPointer=null,perimeterGesture=null,suppressPerimeterClick=false;
 let workspacePull=null,workspacePullHold=false;
@@ -279,17 +280,55 @@ desktop?.onPetCarryState?.(state=>{
   petReady=false;compactIdleSince=Date.now();lastPetDrop=compactIdleSince;
  }
 });
-desktop?.onPetContact?.(value=>{
- if(Number.isSafeInteger(value?.token)&&(value.generation!==lastPetGeneration||value.token!==lastPetToken||value.revision!==clockRevision))return;
+const clockContactFrames=pairedFrame(window,value=>{
+ if(Number.isSafeInteger(value?.token)&&(value.generation!==lastPetGeneration||value.token!==lastPetToken||(value.contact!==0&&value.revision!==clockRevision)))return;
  contactSnapshot=value&&typeof value.path==='string'?value:null;
  const amount=contactSnapshot?.contact??value;
  islandContact=Number.isInteger(amount)?Math.max(-16,Math.min(16,amount)):0;
- islandSeam.contact(islandContact,petFocusQuiet(),value?.band,value?.arc);
+ const marker=$('clock-hit-point'),arc=value?.arc;
+ marker.hidden=!(islandContact&&Array.isArray(arc));
+ if(!marker.hidden){marker.style.left=100*Math.max(0,Math.min(1,arc[0]))+'%';marker.style.top=100*Math.max(0,Math.min(1,arc[1]))+'%';}
+ islandSeam.contact(islandContact,petFocusQuiet(),value?.band,arc);
  // ResizeObserver handles geometry changes independently of pressure updates.
  renderVectorShell(renderedGeometry||currentShellGeometry());
 });
+desktop?.onPetContact?.(value=>clockContactFrames.submit(value));
 let lastPetGeneration=-1,lastPetToken=-1;
+let coveredByWindow=false,batteryMode=false,ownerAnnouncement,beaconTimer,peerAvailable=true;
 let compactHandoff=null,compactPainted=false,resumeAtPetUntil=0,quietSeatArrival=null;
+function finishMaterial(){
+ const current=compactHandoff;if(!current)return;
+ current.finish();current.cancel();compactHandoff=null;
+}
+function updateOwnerStatus(away){
+ const status=$('pet-owner-status');status.setAttribute('aria-live',state.settings.petAnnounce?'polite':'off');
+ clearTimeout(ownerAnnouncement);ownerAnnouncement=setTimeout(()=>{status.textContent=uiText(away?'桌宠在屏幕边缘':'桌宠在岛内');},420);
+}
+const compass=['→','↘','↓','↙','←','↖','↑','↗'];
+desktop?.onPeerBearing?.(i=>{if(Number.isInteger(i)&&i>=0&&i<8&&$('peer-locate').textContent!==compass[i])$('peer-locate').textContent=compass[i];});
+$('peer-locate').onclick=e=>{e.stopPropagation();desktop?.locatePeer?.();};
+desktop?.onPeerSignal?.(p=>{
+ clearTimeout(beaconTimer);const badge=$('peer-beacon');badge.hidden=false;
+ const a=Math.atan2(p.dy,p.dx),direction=compass[(Math.round(a/(Math.PI/4))+8)%8];
+ badge.textContent=p.mode==='focus'?(state.activeFocus?formatTime(remainingSeconds(state,Date.now())):uiText('暂无专注')):p.mode==='island'?'◎':direction;
+ badge.setAttribute('aria-label',p.mode==='focus'?uiText('查看剩余专注时间')+' '+badge.textContent:uiText(p.mode==='island'?'定位岛':'定位桌宠')+' '+direction);
+ beaconTimer=setTimeout(()=>{badge.hidden=true;},3100);
+});
+desktop?.onPeerStatus?.(p=>{
+ peerAvailable=!!p.available;const button=$('peer-locate'),label=uiText(peerAvailable?'定位桌宠':'接收端在其他桌面');
+ button.disabled=!peerAvailable;button.title=label;button.setAttribute('aria-label',label);
+ if(!peerAvailable){clearTimeout(beaconTimer);const badge=$('peer-beacon');badge.hidden=false;badge.textContent=label;badge.dataset.unavailable='';}
+ else if($('peer-beacon').hasAttribute('data-unavailable')){delete $('peer-beacon').dataset.unavailable;$('peer-beacon').hidden=true;}
+});
+desktop?.onRenderPolicy?.(p=>{batteryMode=p.onBattery===true;coveredByWindow=p.covered===true;island.classList.toggle('low-power',batteryMode);if(coveredByWindow)finishMaterial();else compactHandoff?.setBattery?.(batteryMode);});
+motionPreference?.addEventListener?.('change',e=>{if(e.matches)finishMaterial();});
+function rebuildSurface(){
+ finishMaterial();clockSampleKey='';clockRect=null;contactSnapshot=null;islandContact=0;islandSeam.clear();renderedGeometry=null;renderVectorShell();
+}
+desktop?.onSurfaceReset?.(rebuildSurface);
+window.addEventListener('contextrestored',rebuildSurface,true);
+window.addEventListener('focus',()=>{if(window.matchMedia?.('(forced-colors: active)').matches){islandSeam.clear();renderVectorShell();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)finishMaterial();});
 desktop?.onPetSeatReturn?.(edge=>{quietSeatArrival=edge;petReady=false;lastPetDrop=compactIdleSince=Date.now();});
 desktop?.onPetAway?.((away,token,fusion,generation,reset=false)=>{
  if(Number.isSafeInteger(generation)){
@@ -304,21 +343,22 @@ desktop?.onPetAway?.((away,token,fusion,generation,reset=false)=>{
   petReady=false;lastPetDrop=Date.now();compactIdleSince=lastPetDrop;resumeAtPetUntil=0;
   compactHandoff?.cancel();compactHandoff=null;compactPainted=false;
  }
+ clockContactFrames.clear();$('clock-hit-point').hidden=true;
  const reversing=compactHandoff&&!compactPainted&&compactHandoff.away!==away;
  const startPhase=reversing?1-compactHandoff.phase():0;
  const residue=reversing?compactHandoff.residue():0;
  compactHandoff?.cancel();compactHandoff=null;compactPainted=false;
  islandContact=0;contactSnapshot=null;islandSeam.clear();
  if(!away&&quietSeatArrival){const edge=quietSeatArrival;quietSeatArrival=null;islandSeam.dock(edge);}
- const eyes=$('island-character');
+ const eyes=$('island-character');updateOwnerStatus(away);
  cancelAnimationFrame(eyeHandoffFrame);
  if(away&&document.activeElement===eyes)$('expand').focus({preventScroll:true});
  eyes.hidden=away;island.classList.toggle('clock-only',away);
  awayPeekToken=away?token:null;
  const painted=()=>{eyeHandoffFrame=requestAnimationFrame(()=>{eyeHandoffFrame=requestAnimationFrame(()=>desktop.petAwayPainted(token,generation));});};
  const justFolded=away&&performance.now()<resumeAtPetUntil;resumeAtPetUntil=0;
- if(fusion&&!nativeFileDrag&&!outgoingFileDrag&&!justFolded&&!opened&&!pendingAlarms.size&&!document.hidden&&!reducedMotion()){
-  try{compactHandoff=playCompactFusion(island,away,fusion,()=>{
+ if(fusion&&!coveredByWindow&&!nativeFileDrag&&!outgoingFileDrag&&!justFolded&&!opened&&!pendingAlarms.size&&!document.hidden&&!reducedMotion()){
+  try{compactHandoff=playCompactFusion(island,away,{...fusion,onBattery:batteryMode||fusion.onBattery},()=>{
    compactPainted=true;desktop.petAwayPainted(token,generation);
    // The native watchdog may already have retired its staging bounds while
    // this renderer was stalled. Nothing else will send a layout to clear it.
@@ -329,11 +369,11 @@ desktop?.onPetAway?.((away,token,fusion,generation,reset=false)=>{
    painted();
   }
  }else{
-  if(!opened&&!pendingAlarms.size&&!document.hidden){
+  if(!opened&&!pendingAlarms.size&&!document.hidden&&!coveredByWindow&&!batteryMode){
    if(reducedMotion())islandSeam.cue(away);
    else if(residue)islandSeam.release(residue);
   }
-  if(away||fusion)painted();
+  if(away||fusion){if(coveredByWindow||document.hidden)desktop?.petAwayPainted?.(token,generation);else painted();}
  }
 });
 window.addEventListener('blur',()=>{
@@ -1038,7 +1078,7 @@ function update(visibleOnly=false) {
      const node=document.createElement('span');node.className='clock-'+part.type;
      node.setAttribute('aria-hidden','true');node.textContent=part.value;return node;
     }));
-    $('expand').setAttribute('aria-describedby','compact-clock compact-status');
+    $('expand').setAttribute('aria-describedby','compact-clock compact-status pet-owner-status');
     $('header-clock').replaceChildren(document.createTextNode(now.toLocaleDateString(regionLocale(),{month:'short',day:'numeric',weekday:'short'})+' '),Object.assign(document.createElement('b'),{textContent:clock}));
   }
   const remaining=remainingSeconds(state,time);
@@ -1833,7 +1873,7 @@ function reportCompactEyes() {
 }
  const petModes=$('pet-mode');
  const petOptions=$('pet-options');
- const petChoices={'pet-long-press':'petLongPress','pet-click-place':'petClickPlace','pet-throw-assist':'petThrowAssist','pet-hover-open':'petHoverOpen','pet-clock':'petClock','pet-steady':'petSteady','pet-click-hint':'petClickHint'};
+ const petChoices={'pet-long-press':'petLongPress','pet-click-place':'petClickPlace','pet-throw-assist':'petThrowAssist','pet-hover-open':'petHoverOpen','pet-announce':'petAnnounce','pet-clock':'petClock','pet-steady':'petSteady','pet-click-hint':'petClickHint'};
  const preview=$('pet-hover-preview'),hoverDelay=$('pet-hover-delay');
  let previewTimer,learningSide=false;
  const previewIntent=createHoverIntent();
@@ -1911,7 +1951,7 @@ function reportCompactEyes() {
  petOptions.addEventListener('change',e=>{
   const key=petChoices[e.target.id];
   if(e.target===hoverDelay)state.settings.petHoverDelay=Number(hoverDelay.value);
-  else if(key)state.settings[key]=e.target.checked;
+  else if(key){state.settings[key]=e.target.checked;if(key==='petAnnounce')updateOwnerStatus(island.classList.contains('clock-only'));}
   else return;
   storePetPreference();
  });
@@ -1950,10 +1990,11 @@ $('display-preview-slot').append(displayPreview());
    if(!compactPainted)active.finish();
    const arrived=compactPainted&&!active.away&&!active.late()&&layout.mode==='compact';
    active.cancel();compactHandoff=null;
-   if(arrived)islandSeam.arrive(petFocusQuiet());
+   if(arrived&&!batteryMode&&!coveredByWindow)islandSeam.arrive(petFocusQuiet());
   }
   const nextClockRevision=layout.clockRevision??null;
-  if(clockRevision!==nextClockRevision){islandContact=0;contactSnapshot=null;islandSeam.clear();}
+  if(clockRevision!==nextClockRevision){clockContactFrames.clear();$('clock-hit-point').hidden=true;islandContact=0;contactSnapshot=null;islandSeam.clear();}
+  if(clockRevision!==nextClockRevision)clockRect=null;
   clockRevision=nextClockRevision;
   acceptDisplayInfo(layout.displayInfo,layout.scale);
   island.dataset.windowMode=layout.mode;
@@ -3086,15 +3127,15 @@ function renderVectorShell(g=currentShellGeometry()){
  }
  if(!island.classList.contains('vector-shell'))island.classList.add('vector-shell');
  if(clockRevision!==null&&desktop?.reportClockOutline&&island.classList.contains('clock-only')){
-  const rect=$('shell-vector').getBoundingClientRect(),path=$('shell-outline');
+  if(!clockRect||resized){
+   clockRect=$('shell-vector').getBoundingClientRect();
+   if(!clockRectFrame)clockRectFrame=requestAnimationFrame(()=>{clockRect=null;clockRectFrame=0;});
+  }
+  const rect=clockRect,path=$('shell-outline');
   const key=[clockRevision,rect.x,rect.y,rect.width,rect.height,innerWidth,innerHeight,path.getAttribute('d')].join('/');
   if(rect.width&&rect.height&&key!==clockSampleKey){
-   const length=path.getTotalLength(),points=[];
-   if(!length)return;
-   for(let i=0;i<96;i++){
-    const p=path.getPointAtLength(length*i/96);
-    points.push({x:p.x/g.width,y:p.y/g.height});
-   }
+   const points=sampleClockOutline(path,g.width,g.height);
+   if(!points.length)return;
    clockSampleKey=key;
    desktop.reportClockOutline(clockRevision,{left:rect.left,top:rect.top,width:rect.width,height:rect.height,viewportWidth:innerWidth,viewportHeight:innerHeight,points});
   }

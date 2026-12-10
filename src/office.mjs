@@ -1049,6 +1049,7 @@ function boot(){
      if(!current())return;chosen=t.id;projectAtChoice=t.projectId||'';
      for(const row of list.children)row.setAttribute('aria-pressed',String(row===choice));
      sync();buttons();hint();
+     if(!confirm.disabled){confirm.focus({preventScroll:true});confirm.scrollIntoView?.({block:'nearest'});}
     },'ow-delivery-target');
     choice.setAttribute('aria-pressed',String(chosen===t.id));choice.append(node('strong','',hideDeliveryNames?uiText('任务 ')+sequence.get(t.id):t.text));
     if(!hideDeliveryNames)choice.append(node('small','ow-muted',path));list.append(choice);
@@ -1110,6 +1111,8 @@ function boot(){
    retire(false);goBack();if(hideDeliveryNames)core.page('files');
    refreshReceipt();parcelHint('已递交');core.toast(uiText('附件已关联'));core.expression?.('happy');
   }
+  let focusSignalled=false;
+  confirm.addEventListener('focus',()=>{if(!focusSignalled){focusSignalled=true;confirm.classList.add('relay-focused');window.islandDesktop?.relayFocus?.();}});
   search.oninput=()=>{chosen='';projectAtChoice=null;sync();paint();hint();};
   head.append(fileLabel,privacy);bar.append(button(uiText('取消'),()=>{if(current()&&!saving){retire();goBack();if(hideDeliveryNames)core.page('files');}}),saveDraft,create,confirm);
   wrap.append(head,items,search,list,bar);paint();showSurface(uiText('关联任务'),[wrap]);hint();

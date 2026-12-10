@@ -11,7 +11,7 @@ for (const [folder,name] of [['usage','UsageSampler'],['compact','PointerProbe']
   fs.mkdirSync(path.dirname(output),{recursive:true});
   const metadata = path.join(process.env.SystemRoot || 'C:/Windows','System32','WinMetadata');
   const references = folder === 'music' ? ['System.Runtime.dll','System.Runtime.WindowsRuntime.dll','System.Web.Extensions.dll',
-    path.join(metadata,'Windows.Foundation.winmd'),path.join(metadata,'Windows.Media.winmd')].map(file=>'/r:'+file) : name==='ShelfExport'?['/r:System.Windows.Forms.dll','/r:System.Drawing.dll']:[];
+    path.join(metadata,'Windows.Foundation.winmd'),path.join(metadata,'Windows.Media.winmd')].map(file=>'/r:'+file) : ['ShelfExport','PresenceProbe'].includes(name)?['/r:System.Windows.Forms.dll','/r:System.Drawing.dll']:[];
   execFileSync(compiler,['/nologo','/utf8output','/optimize+','/target:exe','/platform:anycpu','/out:'+output,...references,source],{windowsHide:true,stdio:'inherit'});
 }
 

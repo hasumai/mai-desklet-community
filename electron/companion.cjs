@@ -17,12 +17,15 @@ const {beginPeel,samplePeel,peelPadding}=require('../src/companion-peel.mjs');
 const {actions:duetActions,createDuet}=require('../src/joint-play.mjs');
 const {createDragMeasure}=require('./drag-measure.cjs');
 const {createFeedback,feedbackItems,favoriteMenu}=require('./companion-feedback.cjs');
-function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=()=>{},onPetWindowLost=()=>{},BrowserWindow,owner,ipcMain,screen,area,scale,allowed,pinned,summon,setAway,getDisplays,targetDisplay,selectDragDisplay,recoveryChanged=()=>{},keyboardEnded=()=>{},keyboardCanFocus=()=>true,patrolAllowed=()=>true,patrolEdges=()=>null,positionWatched=()=>false,onPosition=()=>{},onInteraction=()=>{},duetAvailable=()=>true,onIslandContact=()=>{},onFileHover=()=>{},clockTarget=()=>null,onCarryState=()=>{},trace=null,clock=()=>performance.now()}){
+function createCompanion({space,onBearing=()=>{},onPeerSignal=()=>{},previewLanding=()=>{},menuText=s=>s,onQuietDock=()=>{},onPetWindowLost=()=>{},BrowserWindow,owner,ipcMain,screen,area,scale,allowed,pinned,summon,setAway,getDisplays,targetDisplay,selectDragDisplay,recoveryChanged=()=>{},keyboardEnded=()=>{},keyboardCanFocus=()=>true,patrolAllowed=()=>true,patrolEdges=()=>null,positionWatched=()=>false,onPosition=()=>{},onInteraction=()=>{},duetAvailable=()=>true,onIslandContact=()=>{},onFileHover=()=>{},clockTarget=()=>null,onCarryState=()=>{},trace=null,clock=()=>performance.now()}){
  let pet,loaded=false,visible=false,requested=false,distance=null,frame,tick=0,dwell=0,near=false,last,phase='',reduced=false,returning=false,traits={};
  const file=path.join(__dirname,'../src/companion.html'),url=pathToFileURL(file).href;
+ let bearingAt=-Infinity,lastBearingPoint,fullscreen=false;
+ let covered=false,battery=false,peerVisible=true,locatingUntil=0;
  let expression=null,previousArea=null,quietDock=null,quietReturnTimer;
  const placements=[];
  const feedback=createFeedback(),dragMeasure=createDragMeasure();
+ const {outlineRecording,phaseLog}=require('./companion-sample.cjs'),recording=outlineRecording(),transitions=phaseLog();
  let duetSnapshot={revision:0,phase:'clear',quiet:false};
  const duet=createDuet({
   emit:event=>{
@@ -140,7 +143,8 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
   if(parent&&duet.quiet)items.push({label:'岛的停靠边',submenu:Object.entries({top:'顶边',right:'右边',bottom:'底边',left:'左边'}).map(([edge,label])=>({label,type:'radio',checked:quietDock===edge,click:()=>{quietDock=edge;onQuietDock(edge,false);}}))});
   if(space&&parent&&last)items.push(...space.menu(area(),last.size,distance,(at,stay)=>{if(stay){parked=true;restoreScreenAt=0;const a=area();alignArea(a,sizeFor(a));}distance=at;dwell=clock()+900;tick=clock();}));
   if(parent)for(const [source,label] of parcelHints)items.unshift({label:meeting.shown||((meeting.hidePreview||meeting.presentation||meeting.guest)?'工作接力':label),click:()=>{if(parent===pet&&menuHandoff===handoff)openParcel(source);}});
-  items.push({type:'separator'},...dragMeasure.items(electron.clipboard));
+  if(parent)items.push({label:menuText('定位岛'),click:()=>signalPeer('island')},{label:menuText('查看剩余专注时间'),click:()=>signalPeer('focus')});
+  items.push({type:'separator'},...dragMeasure.items(electron.clipboard),...recording.items(electron.dialog,menuText),{label:menuText('复制交接摘要'),click:()=>electron.clipboard.writeText(transitions.text())});
   if(parent){
    const command=k=>owner.webContents.send('island:meeting-command',k);
    if(meeting.presentation)items.splice(0,items.length,{label:'结束演示',click:()=>command('exit-show')});
@@ -316,7 +320,7 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
   return clock()-lastPaint< Math.max(24,activePeriod()*2)?32:activePeriod();
  }
  function setCadence(ms){
-  if(!visible||disposed||(frame&&cadence===ms))return;
+  if(!visible||covered||disposed||(frame&&cadence===ms))return;
   stopFrame();cadence=ms;oneShot=ms<32;
   if(!oneShot){frame=setInterval(timedPace,ms);return;}
   // Carry fractional milliseconds forward (180 Hz is 5.556 ms). A late
@@ -360,11 +364,14 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
   }
   clearTimeout(ackTimer);ackTimer=null;
   away=next;const token=++handoff;
+  transitions.record(next?'departure':'return',token,'island',targetDisplay?.()?.scaleFactor);
+  if(!next)recording.finish();
   if(next)ackTimer=setTimeout(()=>{
    if(disposed||visible||!away||handoff!==token)return;
    ownership(false);recoverLater();
   },1200);
-  const pose=next?prepareDeparture():last;
+  const origin=next?prepareDeparture():last;
+  const pose=origin?{...origin,displayId:origin.displayId??targetDisplay?.()?.id}:origin;
   if(!next){contact(0);setCarryState('idle');}
   departTiming=setAway(next,token,reduced?null:pose);report();
   if(!next)reportPosition(clock(),true);
@@ -373,24 +380,29 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
  let nativeBounds=null,pendingView,view='0 0 64 64';
  function send(kind,extra={}){
   if(!loaded)return;
-  if(kind==='traits'||kind==='depart')extra={...extra,lowActivity:!!(space?.state().simple||space?.state().quiet),duetQuiet:duet.quiet,socialRest:Math.max(0,restUntil-clock()),parcel:parcel()};
+  if(kind==='traits'||kind==='depart')extra={...extra,fullscreen,onBattery:battery,lowActivity:!!(space?.state().simple||space?.state().quiet),duetQuiet:duet.quiet,socialRest:Math.max(0,restUntil-clock()),parcel:parcel()};
   if(Object.hasOwn(extra,'parcel'))hasBadge=Boolean(extra.parcel);
   const geometry=pendingView===undefined?{}:{viewBox:pendingView};
-  pet.webContents.send('pet:pose',{kind,...traits,...extra,...geometry,handoff});pendingView=undefined;
+  pet.webContents.send('pet:pose',{kind,hz:targetDisplay?.()?.displayFrequency,...traits,...extra,...geometry,handoff});pendingView=undefined;
  }
  let carryState='idle';
  function setCarryState(next){
   if(next===carryState)return;
   carryState=next;if(next!=='drag')previewLanding(null);onCarryState(next);
  }
- let lastContact=0,lastContactRevision=null,lastContactBand=0,lastArc='';
+ let contactCommit=0,lastContact=0,lastContactRevision=null,lastContactBand=0,lastArc='';
  function contact(value,revision=null,band=0,arc=null){
   const key=arc?arc.join('/') : '';
   if(value===lastContact&&revision===lastContactRevision&&band===lastContactBand&&key===lastArc)return;
   lastArc=key;
   lastContactRevision=revision;lastContactBand=band;
   if(value)duet.cancel();
-  lastContact=value;onIslandContact(value,{revision,token:handoff,band,arc});send('island-contact',{contact:value});
+  lastContact=value;
+  const period=1000/Math.max(24,Math.min(500,grip?.sourceHz||60,targetDisplay?.()?.displayFrequency||60));
+  const now=performance.timeOrigin+performance.now(),presentAt=(Math.floor(now/period)+1)*period;
+  const pair={commit:++contactCommit,presentAt};
+  onIslandContact(value,{revision,token:handoff,band,arc,...pair});
+  send('island-contact',{contact:value,...pair});
  }
  function contactPoint(rect,point){return ['x','y'].map((key,i)=>Math.max(0,Math.min(1,(point[key]-rect[key])/(i?rect.height:rect.width))));}
  function fit(x,y,size,pad,target=clockTarget()){
@@ -493,7 +505,7 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
    previewLanding(Math.hypot(spot.x-x,spot.y-y)>size*.3?{...spot,size}:null);
   }
   grip.cursor={...cursor};grip.sampleAt=now;
-  last={...last,x,y,size};
+  last={...last,x,y,size,displayId:targetDisplay?.()?.id};
  }
  function insidePadding(x,y,a,size,pad){
   return [Math.max(a.x-x,Math.min(a.x+a.width-size-x,pad?.[0]||0)),
@@ -512,8 +524,8 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
  }
  let proximitySample=null,aimUntil=0,lastApproachMotion=-Infinity,announcedApproach;
  function pace(){
-  if(!visible||fileTarget||(externalHold&&last&&!grip))return;
-  const inputAt=grip&&dragMeasure.active?clock():undefined;
+  if(!visible||covered||fileTarget||(externalHold&&last&&!grip))return;
+  const inputAt=grip&&dragMeasure.active?(grip.inputAt??clock()):undefined;
   const cursor=grip?.pointer||screen.getCursorScreenPoint();
   if(grip)trackDisplay(cursor);
   else if(restoreScreenAt&&clock()>=restoreScreenAt&&!pressing&&!keyboardSource&&!menuOpen&&!returning){restoreScreenAt=0;space?.returnDisplay();}
@@ -537,7 +549,7 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
   }
   if(pressing&&last){tick=now;return;}
   if(landing){
-   setCadence(motionPeriod());
+   setCadence(battery?48:motionPeriod());
    const p=routePoint(a,size,distance),elapsed=Math.max(0,now-landing.at);
    const u=reduced?1:Math.min(1,elapsed/landing.travelMs);
    const k=u*u*(2-u);
@@ -553,7 +565,7 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
   }
   const dt=Math.min(100,Math.max(0,now-tick));
   const local=space?.state();
-  let resting=parked||now<dwell||local?.quiet||traits.focusQuiet||reduced||duet.quiet||duet.active||Boolean(keyboardSource),delta=0;
+  let resting=battery||parked||now<dwell||local?.quiet||traits.focusQuiet||reduced||duet.quiet||duet.active||Boolean(keyboardSource),delta=0;
   if(!resting&&!close&&!returning&&!pressing){
    const step=gait(dt*(local?.warming ? .32 : 1));delta=step.delta*(local?.warming ? .55 : 1);
    const previousDistance=distance;
@@ -574,7 +586,7 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
   const progress=expression?Math.max(0,Math.min(1,(now-expression.start)/expression.duration)):0;
   const fade=Math.min(1,progress/.16,(1-progress)/.16);
   const breathWeight=expression?.action.breath?1-fade*fade*(3-2*fade):1;
-  const motion=reduced?undefined:body(dt,delta,stretch/scale(),breathWeight);
+  const motion=reduced||battery&&resting?undefined:body(dt,delta,stretch/scale(),breathWeight);
   if(motion){motion.direction=gait.direction();motion.load=load;}
   const settle=touchdown===null?1:Math.min(1,(now-touchdown.at)/270);
   if(settle===1)touchdown=null;
@@ -593,12 +605,16 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
     origin:{x:fitted.bounds.x+fitted.dx-a.x,y:fitted.bounds.y+fitted.dy-a.y},motion,stretch,tick:now};
    send(!phase||phase===kind?'orient':kind,{angle:p.angle,shape:p.shape,sample,direction:gait.direction(),pointerApproached:approached});phase=kind;
   }
-  near=close;last={...p,size};
+  near=close;last={...p,size,displayId:targetDisplay?.()?.id};
+  if(now-bearingAt>=600){
+   bearingAt=now;const point={x:last.x+size/2,y:last.y+size/2};
+   if(!lastBearingPoint||point.x!==lastBearingPoint.x||point.y!==lastBearingPoint.y){lastBearingPoint=point;onBearing(point);}
+  }
   reportPosition(now);
   const settled=!close&&!landing&&!touchdown&&!expression&&!pressing&&!grip&&!returning;
   // Patrol contours already interpolate on the compositor clock. Supply
   // at most 60 geometry samples/s; directly moved windows need every position.
-  const delay=settled&&reduced?240:settled&&resting?96:touchdown?activePeriod():Math.min(32,Math.max(1000/60,activePeriod()*2));
+  const delay=settled&&battery?350:settled&&reduced?240:settled&&resting?96:touchdown?activePeriod():Math.min(32,Math.max(1000/60,activePeriod()*2));
   setCadence(now<dwell?Math.max(1,Math.min(delay,Math.ceil(dwell-now))):delay);
  }
  function sync(){
@@ -614,10 +630,10 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
    }
   }
   const want=!retryNeeded&&wanted();
-  if(!want){dragMeasure.finish('收起');endKeyboard('interrupt');if(fileTarget)onFileHover(false);fileTarget=false;pressing=false;expression=null;clearTimeout(retry);retry=null;stopFrame();grip=landing=touchdown=null;visible=returning=false;pet?.hide();ownership(false);return;}
+  if(!want){recording.finish();if(visible)send('cancel-input');locatingUntil=0;dragMeasure.finish('收起');endKeyboard('interrupt');if(fileTarget)onFileHover(false);fileTarget=false;pressing=false;expression=null;clearTimeout(retry);retry=null;stopFrame();grip=landing=touchdown=null;visible=returning=false;pet?.hide();ownership(false);return;}
   if(retry)return;
   if(!pet){
-   pet=new BrowserWindow({parent:owner,width:38,height:38,frame:false,transparent:true,backgroundColor:'#00000000',show:false,hasShadow:false,skipTaskbar:true,resizable:false,alwaysOnTop:pinned(),webPreferences:{backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'companion-preload.cjs')}});
+   pet=new BrowserWindow({parent:owner,focusable:!fullscreen,width:38,height:38,frame:false,transparent:true,backgroundColor:'#00000000',show:false,hasShadow:false,skipTaskbar:true,resizable:false,alwaysOnTop:pinned(),webPreferences:{backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'companion-preload.cjs')}});
    hitRegion=companionHitRegion(pet,touchInput);
    pet.setMenu(null);pet.webContents.setWindowOpenHandler(()=>({action:'deny'}));pet.webContents.on('will-navigate',(e,u)=>{if(u!==url)e.preventDefault();});
    const current=pet;
@@ -661,12 +677,15 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
   dragMeasure.finish('窗口重新显示');
   clearTimeout(ackTimer);ackTimer=null;
   stopFrame();fileTarget=pressing=returning=false;grip=landing=touchdown=expression=null;
+  // Hidden HWNDs cannot stay occluded owners. Resample after this first visible pose.
+  covered=false;send('visibility',{covered:false});
   barKey=null;visible=true;shownAt=tick=clock();dwell=tick+1300;phase='';last=null;nativeBounds=null;pendingView='0 0 64 64';
   reportedAt=-Infinity;reportedPosition=null;
-  pace();pet.showInactive();rememberOnReturn=true;send('depart',{angle:last.angle,direction:gait.direction(),cutoverAt:departTiming?.endsAt});departTiming=null;report();
+  pace();pet.showInactive();transitions.record('painted',handoff,'pet',targetDisplay?.()?.scaleFactor);rememberOnReturn=true;send('depart',{angle:last.angle,direction:gait.direction(),cutoverAt:departTiming?.endsAt});departTiming=null;report();
   if(keyboardSource)showKeyboardFocus();
  }
  function acknowledge(token){
+  if(token===handoff&&!away){transitions.record('settled',token,'island',targetDisplay?.()?.scaleFactor);return;}
   if(token!==handoff||!away||!loaded||visible)return;
   if(!wanted()){sync();return;}
   if(!pet||pet.isDestroyed?.()||pet.webContents.isDestroyed?.()||pet.webContents.isCrashed?.()){
@@ -683,7 +702,7 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
   summon(point,ai,automatic,pose,files,keyboard,destination);
  }
  function presentationFrame(e,token){
-  if(!visible||fileTarget||(!grip&&!landing)||!pet||token!==handoff||e.sender!==pet.webContents||
+  if(!visible||covered||fileTarget||(!grip&&!landing)||!pet||token!==handoff||e.sender!==pet.webContents||
    e.senderFrame!==pet.webContents.mainFrame||e.senderFrame.url!==url)return;
   lastPaint=clock();
   if(grip&&dragMeasure.active)dragMeasure.sample(lastPaint,targetDisplay?.(),false,true);
@@ -693,12 +712,13 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
   if(!pet||e.sender!==pet.webContents||e.senderFrame!==pet.webContents.mainFrame||e.senderFrame.url!==url)return;
   if(kind==='park-modifier'&&grip&&visible&&displayToken===handoff){grip.park=value===true;return;}
   if(kind==='reduce'){reduced=value===true;if(reduced)expression=null;return;}
-  if(!visible||displayToken!==handoff||!permitted()||!last)return;
+  if(!visible||displayToken!==handoff||!permitted()||!last||!peerVisible)return;
   if(kind==='relay-text'&&!grip&&!fileTarget&&!returning&&typeof value==='string'&&value.trim()&&value.length<=2001){
    const point={x:last.x+last.size/2,y:last.y+last.size/2,angle:last.angle,corner:last.corner};
    returnToIsland(point,false,false,undefined,{kind:'task-relay',action:'text',text:value});return;
   }
   if(kind==='parcel-open'){if(value?.source==='reminder')openParcel('reminder',value.id);else openParcel(value);return;}
+  if(kind==='outline-sample'){if(grip&&recording.active)recording.add(clock(),value,grip.inputAt);return;}
   if(kind==='drag-measured'){if(grip&&dragMeasure.active)dragMeasure.submitted(value);return;}
   if(['press','grab','expression','unpress','release','resume','file-leave'].includes(kind))setCadence(kind==='grab'||kind==='release'?activePeriod():32);
   if(['press','grab','file-enter','keyboard'].includes(kind))duet.cancel();
@@ -740,7 +760,7 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
   }
   if(kind==='undo'){undoPlacement();return;}
   if(kind==='pointer'&&grip&&finitePoint(value)){
-   if(grip.pointer)grip.pointer={x:value.x,y:value.y};
+   grip.inputAt=clock();if(grip.pointer)grip.pointer={x:value.x,y:value.y};
    if(Array.isArray(value.flank)&&value.flank.length===2&&value.flank.every(n=>Number.isInteger(n)&&n>=0&&n<=64))grip.flank=value.flank;
    if(Array.isArray(value.turn)&&value.turn.length===2&&value.turn.every(Number.isFinite)&&value.turn.some(Boolean)){
     grip.turn=value.turn;
@@ -763,11 +783,12 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
    pressing=false;expression=null;grip={peel:!reduced&&!landing?beginPeel(last,a,[offset(value.x)*64,offset(value.y)*64]):null,x:offset(value.x),y:offset(value.y),cursor,sampleAt:now,
     sourceHz:targetDisplay?.()?.displayFrequency,origin:{distance,area:{...a},displayId:targetDisplay?.()?.id},grabStart:{...cursor},seamOrigin:{...cursor},
     pointer:direct?{...cursor}:null,shift:value.shiftKey===true,motionAt:now,velocity:{x:0,y:0}};
-   dragMeasure.begin(now,targetDisplay?.());
+   dragMeasure.begin(now,targetDisplay?.());if(recording.begin(now))send('record-outline');
    if(value.latch&&traits.petClickPlace)pet.focus?.();
    landing=touchdown=null;carryTo(cursor,a,size,now,true);return;
   }
   if((kind==='release'||kind==='cancel-grab')&&grip){
+   recording.finish();send('end-outline');
    const point=finitePoint(value)?value:grip.pointer||screen.getCursorScreenPoint();
    if(kind==='release')trackDisplay(point);else restorePlacement(grip.origin);
    const a=area(),size=sizeFor(a),now=clock();alignArea(a,size);
@@ -815,14 +836,35 @@ function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=
   }
   if(kind==='resume'){returning=false;expression=null;if(!wanted())sync();return;}
   if(kind==='hold'){returning=true;return;}
+  if(kind==='open'&&returning&&(clock()<locatingUntil||fullscreen||space?.state().fullscreen)){returning=false;signalPeer(clock()<locatingUntil?'island':'focus');locatingUntil=0;send('resume-local');return;}
   if(kind==='open'&&returning){const p={x:last.x+last.size/2,y:last.y+last.size/2,angle:last.angle,corner:last.corner};returnToIsland(p,value===true);}
  }
- const displayChanged=()=>{map=null;barKey=null;barToken++;barMask=0;if(visible&&last)pace();};
+ const displayChanged=()=>{lastBearingPoint=null;map=null;barKey=null;barToken++;barMask=0;if(visible&&last)pace();};
  const ownEvents=getDisplays?[]:['display-removed','display-metrics-changed'];
  for(const event of ownEvents)screen.on?.(event,displayChanged);
  ipcMain.handle?.('pet:presentation-frame',presentationFrame);
  ipcMain.on('pet:command',command);
- return {spaceChanged(){send('traits');sync();},meeting(value){meeting=value;send('parcel',{parcel:parcel()});},holdForShortcut(value){externalHold=value;tick=clock();},setParcelHint,clearParcelHints,duetRequest,duetMenu,get duetSnapshot(){return duetSnapshot;},get duetQuiet(){return duet.quiet||duet.active;},position,openFeedback,diagnostics:snapshot,get retryNeeded(){return retryNeeded;},retry(){
+ function signalPeer(mode){
+  if(!visible||!last||!peerVisible||!permitted())return false;
+  if(mode==='pet'){locatingUntil=clock()+3200;send('locate',{direction:gait.direction(),angle:last.angle});}
+  onPeerSignal(mode,{x:last.x+last.size/2,y:last.y+last.size/2});return true;
+ }
+ function environment(next){
+  if(typeof next.fullscreen==='boolean'&&fullscreen!==next.fullscreen){
+   fullscreen=next.fullscreen;if(pet&&!pet.isDestroyed()&&!keyboardSource)pet.setFocusable?.(!fullscreen);
+   send('fullscreen',{fullscreen});
+  }
+  if(typeof next.peer==='boolean'&&peerVisible!==next.peer){
+   peerVisible=next.peer;
+   if(!peerVisible){send('cancel-input');grip=null;pressing=returning=false;recording.finish();dragMeasure.finish('桌面变化');setCarryState('idle');if(fileTarget)onFileHover(false);fileTarget=false;}
+  }
+  if(typeof next.onBattery==='boolean'&&battery!==next.onBattery){battery=next.onBattery;send('traits');}
+  if(typeof next.covered!=='boolean'||covered===next.covered)return;
+  covered=next.covered;tick=clock();send('visibility',{covered});
+  if(covered){stopFrame();if(grip||pressing){send('cancel-input');pressing=false;grip=null;recording.finish();dragMeasure.finish('遮挡');setCarryState('idle');}}
+  else if(visible){phase='';pace();if(!frame)setCadence(32);}
+ }
+ return {relayFocus:()=>{if(visible&&peerVisible&&!covered)send('relay-focus');},locatePeer:()=>signalPeer('pet'),environment,peerHandle:()=>pet&&!pet.isDestroyed?.()?pet.getNativeWindowHandle?.().readBigUInt64LE().toString(16):null,spaceChanged(){send('traits');sync();},meeting(value){meeting=value;send('parcel',{parcel:parcel()});},holdForShortcut(value){externalHold=value;tick=clock();},setParcelHint,clearParcelHints,duetRequest,duetMenu,get duetSnapshot(){return duetSnapshot;},get duetQuiet(){return duet.quiet||duet.active;},position,openFeedback,diagnostics:snapshot,get retryNeeded(){return retryNeeded;},retry(){
   if(!retryNeeded||disposed)return;
   retryNeeded=false;failures=0;requested=true;recoveryChanged();sync();
  },displayChanged,input(type){const mode=inputMode(type);if(mode!==undefined){touchInput=mode;hitRegion?.mode(mode);}},peek(token,canOpen){

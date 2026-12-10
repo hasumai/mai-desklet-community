@@ -24,6 +24,11 @@ let dashboard = false, dashboardResizeTimer;
 let alarmActive = false;
 const blockedSessionReasons = new Set();
 const {createPresence,canPeek}=require('./companion-presence.cjs');
+let captionButtons=null,lastOctant=null;
+let islandCovered=false,petDesktop=true,onBattery=false,petDisplayId=null;
+const petDisplay=()=>topology.displays().find(d=>d.id===petDisplayId)||targetDisplay();
+function choosePetDisplay(id){if(!topology.displays().some(d=>d.id===id))return false;petDisplayId=id;return true;}
+
 let landingPreview,quietDockEdge=null,petSpace,spaceTimer,presence,onCurrentDesktop=true,pausePeek=false;
 const schedulePeek=require('./companion-presence.cjs').peekSchedule(()=>performance.now());
 function mayPeek(){
@@ -91,7 +96,7 @@ const topology=displayTopology();
 let returnPetOnFold=false,boardEpoch=0;
 let displayTimer,anchorArea,lastDockEdge,revealWhenAvailable=false;
 const targetDisplay=topology.current;
-function readDisplays(busy=expanded||dashboard||alarmActive||compactDrop){
+function readDisplays(busy=expanded||dashboard||alarmActive||compactDrop||Boolean(compactFusion)){
   const displays=screen.getAllDisplays();
   return topology.refresh(displays,displays.length?screen.getPrimaryDisplay()?.id:null,appearance.displayId,busy);
 }
@@ -100,7 +105,7 @@ function updateAppearance(change) {
   try { persistAppearance(readPetPreferences({petPreferences:petState})); }
   catch { console.warn('Display preferences could not be saved.'); }
   if(Object.hasOwn(change,'displayId')){
-    topology.choose();
+    petDisplayId=null;topology.choose();
     topology.resolve(appearance.displayId);
   }
   placeWindow(); tray?.setContextMenu(menu());
@@ -145,9 +150,9 @@ function clearCompactFusion(){
   clearTimeout(fusionTimer);compactFusion=null;
 }
 function placeWindow() {
-  if (!win || win.isDestroyed()) return;
+  if (!win || win.isDestroyed() || blockedSessionReasons.size) return;
   presence?.setEnabled?.(strollEnabled&&win.isVisible());
-  topology.resolve(appearance.displayId,expanded||dashboard||alarmActive||compactDrop);
+  topology.resolve(appearance.displayId,expanded||dashboard||alarmActive||compactDrop||Boolean(compactFusion));
   const display = targetDisplay();
   if(!display)return;
   const area = display.workArea;
@@ -170,8 +175,9 @@ function placeWindow() {
       layout.fusionToken=compactFusion.token;layout.bounds.height=Math.min(area.height,Math.max(layout.bounds.height,compactFusion.height));layout.bounds.width=width;layout.bounds.x=Math.round(area.x+(area.width-width)/2);
     }else clearCompactFusion();
   }
+  if(layout.mode==='compact'&&captionButtons)layout.bounds=require('./companion-space.cjs').captionSafeBounds(layout.bounds,captionButtons,area);
   applyBounds(layout.bounds);
-  layout.clockRevision=clockDrop.layout(win.getBounds(),layout.mode==='compact'&&petAway&&!petAnchor&&!quietDockEdge&&!compactFusion,ownerGeneration);
+  layout.clockRevision=clockDrop.layout(layout.bounds,layout.mode==='compact'&&petAway&&!petAnchor&&!quietDockEdge&&!compactFusion,ownerGeneration);
   if(layout.mode==='compact')avoidance?.setWidth(layout.compactWidth);
   companion?.sync();
   companion?.displayChanged?.();
@@ -307,26 +313,50 @@ if (hasLock) {
     });
     presence=createPresence(win,current=>{
       if(onCurrentDesktop===current)return;
-      onCurrentDesktop=current;companion?.sync();
-    });
+      onCurrentDesktop=current;if(!current)relayLife?.interrupt('desktop');else relayLife?.available();companion?.sync();
+      sendOwner('island:peer-status',{available:current&&petDesktop});
+    },()=>companion?.peerHandle(),online=>sessionChanged('transport',!online));
     if(app.commandLine?.hasSwitch('pet-diagnostics'))petTrace=require('./companion-trace.cjs').openCompanionTrace(app.getPath('userData'));
-    petSpace=require('./companion-space.cjs').createSpace({directory:app.getPath('userData'),displayList:topology.displays,selectedDisplay:targetDisplay,
+    petSpace=require('./companion-space.cjs').createSpace({directory:app.getPath('userData'),displayList:topology.displays,selectedDisplay:petDisplay,
       translate:menuText,requestPlaceName:id=>openEntry('island:pet-place-name',{id}),
-      selectDisplay:id=>{topology.useForDrag(id);placeWindow();},redraw:()=>companion?.spaceChanged?.(),
-      sample:async()=>{const value=await presence.sample();return value.window&&screen.screenToDipRect?{...value,window:screen.screenToDipRect(null,value.window)}:value;},
+      selectDisplay:id=>{choosePetDisplay(id);},redraw:()=>companion?.spaceChanged?.(),
+      sample:async()=>{
+       const value=await presence.sample();
+       if(typeof value.petDesktop==='boolean'&&value.petDesktop!==petDesktop){
+         petDesktop=value.petDesktop;if(!petDesktop)relayLife?.interrupt('desktop');else relayLife?.available();
+         sendOwner('island:peer-status',{available:onCurrentDesktop&&petDesktop});
+       }
+       if(typeof value.islandCovered==='boolean'&&islandCovered!==value.islandCovered){
+         islandCovered=value.islandCovered;sendOwner('island:render-policy',{covered:islandCovered,onBattery});
+       }
+       companion?.environment({covered:value.petCovered===true,onBattery,peer:petDesktop,fullscreen:!!value.fullscreen});
+       const dip=r=>r&&screen.screenToDipRect?screen.screenToDipRect(null,r):r;
+       const foreground=dip(value.window),caption=value.maximized&&foreground?
+        dip(value.caption)||{x:foreground.x+foreground.width-150,y:foreground.y,width:150,height:42}:null;
+       if(JSON.stringify(caption)!==JSON.stringify(captionButtons)){captionButtons=caption;placeWindow();}
+       return {...value,window:foreground,caption};
+      },
       selectRegion:bounds=>require('./companion-region.cjs').selectRegion(BrowserWindow,bounds)});
-    spaceTimer=setInterval(()=>{if(strollEnabled&&onCurrentDesktop&&win.isVisible()&&!pictures?.captureJob)petSpace.refresh().catch(()=>{});},1200);spaceTimer.unref?.();
+    spaceTimer=setInterval(()=>{if(strollEnabled&&win.isVisible()&&!blockedSessionReasons.size&&!pictures?.captureJob)petSpace.refresh().catch(()=>{});},1200);spaceTimer.unref?.();
     ipcMain.handle('island:pet-space',(event,action,value)=>trusted(event)&&['privacy','avoid-active','remove-active','wake','clear-apps','save-place-name'].includes(action)?petSpace.action(action,value):false);
     landingPreview=require('./companion-preview.cjs').placementPreview(BrowserWindow,win,()=>pinned);
-    companion=require('./companion.cjs').createCompanion({previewLanding:pose=>landingPreview.update(pose),space:petSpace,menuText,onQuietDock:(edge,returning)=>{quietDockEdge=edge;if(returning)sendOwner('island:pet-seat-return',edge);placeWindow();},onPetWindowLost:()=>relayLife?.interrupt('closed'),trace:petTrace,BrowserWindow,owner:win,ipcMain,screen,getDisplays:topology.displays,targetDisplay,selectDragDisplay:topology.useForDrag,area:()=>targetDisplay()?.workArea,scale:()=>appearance.scale,pinned:()=>pinned,
+    companion=require('./companion.cjs').createCompanion({previewLanding:pose=>landingPreview.update(pose),space:petSpace,menuText,onQuietDock:(edge,returning)=>{quietDockEdge=edge;if(returning)sendOwner('island:pet-seat-return',edge);placeWindow();},onPetWindowLost:()=>relayLife?.interrupt('closed'),trace:petTrace,BrowserWindow,owner:win,ipcMain,screen,getDisplays:topology.displays,targetDisplay:petDisplay,selectDragDisplay:choosePetDisplay,area:()=>petDisplay()?.workArea,scale:()=>appearance.scale,pinned:()=>pinned,
       patrolEdges:()=>petState.edges, patrolAllowed:()=>Boolean(petState.temporary)||!petState.workOnly||workingNow,
       positionWatched:()=>watchingPosition, onPosition:sendPosition,onInteraction:kind=>sendOwner('island:pet-interaction',kind),
       duetAvailable:()=>!alarmActive&&!blockedSessionReasons.size&&!quitting&&win.isVisible()&&onCurrentDesktop&&!pictures?.captureJob,
       onFileHover:active=>sendOwner('island:pet-file-hover',active),
-      clockTarget:()=>clockDrop.target(win.getBounds()),onCarryState:state=>sendOwner('island:pet-carry-state',state),
-      onIslandContact:(value,{revision,token,band,arc})=>{
+      clockTarget:()=>petDisplay()?.id===targetDisplay()?.id?clockDrop.target():null,onCarryState:state=>sendOwner('island:pet-carry-state',state),
+      onIslandContact:(value,{revision,token,band,arc,commit,presentAt})=>{
         const {contact,path,center}=compactClockSkin(value);
-        sendOwner('island:pet-contact',{contact,path,center,revision,token,band,arc,generation:ownerGeneration});
+        sendOwner('island:pet-contact',{contact,path,center,revision,token,band,arc,commit,presentAt,generation:ownerGeneration});
+      },
+      onBearing:(point)=>{
+        const bounds=clockDrop.target()||win.getBounds();if(!bounds)return;
+        const octant=(Math.round(Math.atan2(point.y-bounds.y-bounds.height/2,point.x-bounds.x-bounds.width/2)/(Math.PI/4))+8)%8;
+        if(octant!==lastOctant){lastOctant=octant;sendOwner('island:peer-bearing',octant);}
+      },
+      onPeerSignal:(mode,point)=>{
+        const bounds=win.getBounds();sendOwner('island:peer-signal',{mode,dx:point.x-(bounds.x+bounds.width/2),dy:point.y-(bounds.y+bounds.height/2)});
       },
       allowed:keyboard=>Boolean(targetDisplay())&&onCurrentDesktop&&strollEnabled&&!fileShelf?.dragging&&!pictures?.captureJob&&!blockedSessionReasons.size&&!quitting&&(keyboard||(!expanded&&!dashboard))&&!alarmActive&&!compactDrop&&win.isVisible(),
       setAway:(away,token,pose)=>{
@@ -337,7 +367,7 @@ if (hasLock) {
             if(!quitting&&petState.temporary==='once'&&petState.expiresAt===end)petPreferences.command('cancel');
           });
         }
-        petShown=false;
+        petShown=false;lastOctant=null;
         const changed=petAway!==away;
         petAway=away;
         sendPosition();
@@ -345,8 +375,8 @@ if (hasLock) {
         const previousTiming=compactFusion?.timing;
         clearCompactFusion();
         let fusion=null;
-        const display=targetDisplay(),area=display?.workArea,scale=appearance.scale;
-        if(changed&&!pictures?.captureJob&&!compactDrop&&!quietDockEdge&&area&&pose?.shape&&pose.angle===0&&(pose.y===area.y||pose.fromDrop)&&!expanded&&!dashboard&&!alarmActive&&!petAnchor&&!quitting&&win.isVisible()){
+        const display=targetDisplay(),area=display?.workArea,scale=area?windowLayout(area,'compact',appearance.scale,away).scale:appearance.scale;
+        if(changed&&!blockedSessionReasons.size&&(pose?.displayId==null||pose.displayId===display?.id)&&!pictures?.captureJob&&!compactDrop&&!quietDockEdge&&area&&pose?.shape&&pose.angle===0&&(pose.y===area.y||pose.fromDrop)&&!expanded&&!dashboard&&!alarmActive&&!petAnchor&&!quitting&&win.isVisible()){
           const offset=pose.x+pose.size/2-(area.x+area.width/2);
           if(Math.abs(offset)<=165*scale){
             const dropY=pose.fromDrop?Math.max(0,pose.y-area.y):0;
@@ -355,7 +385,7 @@ if (hasLock) {
             compactFusion={token,width,scale,display:display.id,height:Math.ceil(extent.bottom*scale)};
             const sampled=pose.fromDrop&&pose.clockSurface?.skin?pose.clockSurface:null;
             const boundary=sampled?sampled.skin.points.map(p=>({x:p.x*132,y:p.y*56})):compactClockSkin(pose.shape.shoulderContact).points;
-            fusion={offset,size:pose.size,shape:pose.shape,clockBoundary:boundary,clockWidth:sampled?sampled.width/scale:undefined,
+            fusion={onBattery:powerMonitor?.isOnBatteryPower?.()===true,hz:display.displayFrequency,offset,size:pose.size,shape:pose.shape,clockBoundary:boundary,clockWidth:sampled?sampled.width/scale:undefined,
              center:area.x+area.width/2-Math.round(area.x+(area.width-Math.min(width,area.width))/2),scale,...(pose.fromDrop?{dropY,entry:pose.entry,entryPoint:pose.entryPoint,speed:pose.speed}:{})};
             const timing=fusionTiming(performance.timeOrigin+performance.now(),away,pose.speed,pose.sourceHz,display.displayFrequency,previousTiming);
             compactFusion.timing=fusion.timing=timing;
@@ -381,6 +411,7 @@ if (hasLock) {
         }else if(source==='tray'&&reason==='exit'&&tray&&!tray.isDestroyed?.())tray.focus?.();
       },
       summon:(point,ai,automatic=false,pose,files,keyboard=false,destination)=>{
+        if(petDisplayId!=null)topology.useForDrag(petDisplayId);
         petAnchor={...point};anchorArea=targetDisplay()?.workArea;expanded=true;
         if(petState.temporary==='once')petPreferences.command('cancel');
         else placeWindow();
@@ -417,6 +448,8 @@ if (hasLock) {
       if(value)sendPosition();
     });
     ipcMain.on('island:stroll',(event,value)=>{if(trusted(event)&&typeof value==='boolean')chooseMode(value);});
+    ipcMain.on('island:relay-focus',(event,...args)=>{if(!args.length&&trusted(event)&&!blockedSessionReasons.size&&onCurrentDesktop&&petDesktop)companion.relayFocus();});
+    ipcMain.on('island:peer-locate',event=>{if(trusted(event)&&!blockedSessionReasons.size&&onCurrentDesktop&&petDesktop)companion?.locatePeer();});
     ipcMain.on('island:pet-ready',(event,ready)=>{if(trusted(event)&&typeof ready==='boolean')companion.request(ready);});
     ipcMain.handle('island:pet-keyboard',event=>Boolean(trusted(event)&&win.isFocused()&&companion.focusKeyboard('island')));
     ipcMain.on('island:clock-outline',(event,revision,frame)=>{
@@ -448,8 +481,8 @@ if (hasLock) {
     });
     win.on('hide',()=>{presence.setEnabled?.(false);companion.sync();});win.on('show',()=>{presence.setEnabled?.(strollEnabled);companion.sync();});
     relayLife=require('./relay-life.cjs').createRelayLife({
-      directory:app.getPath('userData'),blocked:()=>blockedSessionReasons.size>0,
-      display:()=>targetDisplay()?.id,displays:()=>screen.getAllDisplays().map((d,i)=>({id:d.id,label:d.label||'显示器 '+(i+1)})),
+      directory:app.getPath('userData'),blocked:()=>blockedSessionReasons.size>0||!onCurrentDesktop||!petDesktop,unavailable:()=>!onCurrentDesktop||!petDesktop,
+      display:()=>targetDisplay()?.id,displays:()=>topology.displays().map((d,i)=>({id:d.id,label:d.label||'显示器 '+(i+1)})),
       move:id=>{if(targetDisplay()?.id!==id&&topology.useForDrag(id)){petAnchor=null;placeWindow();}},
       emit:event=>sendOwner('island:relay-life',event)
     });
@@ -486,27 +519,48 @@ if (hasLock) {
     catch { console.warn('Office storage could not be initialized.'); }
     try { weather = new WeatherService({electron:require('electron'),directory:path.join(app.getPath('userData'),'weather'),trusted}); }
     catch { console.warn('Weather could not be initialized.'); }
+    const powerChanged=value=>{
+      onBattery=value;companion?.environment({onBattery});
+      sendOwner('island:render-policy',{onBattery,covered:islandCovered});
+    };
+    onBattery=powerMonitor?.isOnBatteryPower?.()===true;
+    companion.environment({onBattery});
+    powerMonitor?.on('on-ac',()=>powerChanged(false));powerMonitor?.on('on-battery',()=>powerChanged(true));
     if (powerMonitor?.getSystemIdleState?.(300) === 'locked') {
       blockedSessionReasons.add('locked');companion?.duetRequest('cancel');
       usage.block('locked', true);
     }
-    for (const [event, reason, blocked] of [['lock-screen', 'locked', true], ['unlock-screen', 'locked', false], ['suspend', 'suspended', true], ['resume', 'suspended', false]]) {
-      powerMonitor?.on(event, () => {
-        if(blocked){blockedSessionReasons.add(reason);pendingEntry=null;gestureGate.cancel();relayLife.interrupt('locked');companion?.clearParcelHints?.();companion?.duetRequest('cancel');}
-        else blockedSessionReasons.delete(reason);
+    function sessionChanged(reason,blocked){
+        if(quitting)return;
+        if(reason==='transport'&&!blocked&&!blockedSessionReasons.has(reason)&&(petAway||compactFusion))recoverDisplayOwner();
+        if(blocked){blockedSessionReasons.add(reason);clearTimeout(displayTimer);if(petAway||compactFusion)recoverDisplayOwner();pendingEntry=null;gestureGate.cancel();relayLife.interrupt('locked');companion?.clearParcelHints?.();companion?.duetRequest('cancel');}
+        else{blockedSessionReasons.delete(reason);clearTimeout(displayTimer);}
         sendOwner('island:relay-life',{kind:'session',locked:blockedSessionReasons.size>0});
         if(!blocked)schedulePeek.defer();
-        usage.block(reason, blocked);
+        if(reason!=='transport')usage.block(reason,blocked);
         if(!win||win.isDestroyed())return;
         companion.sync();
-        if(!blocked&&!blockedSessionReasons.size){relayLife.available();petPreferences.command('get');placeWindow();win.webContents.send('island:resume');}
-      });
+        if(!blocked&&!blockedSessionReasons.size){petDisplayId=null;readDisplays();relayLife.available();petPreferences.command('get');placeWindow();win.webContents.send('island:resume');}
     }
-    win.webContents.on('render-process-gone', () => {
+    for(const [event,reason,blocked] of [['lock-screen','locked',true],['unlock-screen','locked',false],['suspend','suspended',true],['resume','suspended',false]]){
+      powerMonitor?.on(event,()=>sessionChanged(reason,blocked));
+    }
+    let lastRendererRestart=-Infinity;
+    win.webContents.on('render-process-gone', (_event,details) => {
       relayLife.interrupt('reload');
       watchingPosition=false;workingNow=false;companion.request(false);companion.interruptKeyboard();retireOwnerPaint();
       if(petState.temporary)petPreferences.command('cancel');
       quota.disconnect();
+      if(!quitting&&details?.reason!=='clean-exit'&&Date.now()-lastRendererRestart>15000){
+        lastRendererRestart=Date.now();
+        setTimeout(()=>{if(!quitting&&!win.isDestroyed()&&win.webContents.isCrashed())win.loadFile(entry).catch(()=>{});},150);
+      }
+    });
+    app.on('child-process-gone',(_event,details)=>{
+      if(!quitting&&details.type==='GPU'&&details.reason!=='clean-exit'&&!win.isDestroyed()){
+        if(petAway||compactFusion)recoverDisplayOwner();
+        sendOwner('island:surface-reset');placeWindow();
+      }
     });
     win.on('closed', () => quota.disconnect());
     win.on('close', event => { if (!quitting) { event.preventDefault(); hideFromUser(); } });
@@ -520,7 +574,7 @@ if (hasLock) {
       alarmActive = false;
       placeWindow();
     });
-    win.webContents.on('did-finish-load', () => {placeWindow();dispatchEntry();});
+    win.webContents.on('did-finish-load', () => {placeWindow();dispatchEntry();sendOwner('island:render-policy',{onBattery,covered:islandCovered});sendOwner('island:peer-status',{available:onCurrentDesktop&&petDesktop});});
     win.once('ready-to-show', () => {
       if(!targetDisplay()){revealWhenAvailable=true;return;}
       placeWindow();win.showInactive();
@@ -556,11 +610,17 @@ if (hasLock) {
     assistantShortcut=new AssistantShortcut({directory:app.getPath('userData'),globalShortcut,ipcMain,trusted,onOpen:()=>gestureGate.run(openAssistant)});
     const displaysChanged=()=>{
       clearTimeout(displayTimer);
+      if(blockedSessionReasons.size)return;
       displayTimer=setTimeout(()=>{
-        if(quitting||!win||win.isDestroyed())return;
+        if(quitting||blockedSessionReasons.size||!win||win.isDestroyed())return;
         const previousId=targetDisplay()?.id;
         const changes=readDisplays();
-        if((petAway||compactFusion)&&previousId!=null&&!topology.displays().some(d=>d.id===previousId))recoverDisplayOwner();
+        const surviving=topology.displays();
+        const lostClock=previousId!=null&&!surviving.some(d=>d.id===previousId);
+        const lostPet=petDisplayId!=null&&!surviving.some(d=>d.id===petDisplayId);
+        if(lostPet)petDisplayId=null;
+        if((petAway||compactFusion)&&(lostClock||lostPet))recoverDisplayOwner();
+        if(!changes.layout)companion?.displayChanged?.();
         if(changes.layout){
           placeWindow();
           if(revealWhenAvailable){revealWhenAvailable=false;if(pendingEntry&&!win.webContents.isLoadingMainFrame?.()){dispatchEntry();}else win.showInactive();}
@@ -572,7 +632,7 @@ if (hasLock) {
     screen.on('display-removed', (_event,removed)=>{
       if(removed)relayLife.removed(removed.id);
       // Retire the transaction before a queued paint can claim the departed screen.
-      if(removed&&removed.id===targetDisplay()?.id&&(petAway||compactFusion))recoverDisplayOwner();
+      if(removed&&(removed.id===targetDisplay()?.id||removed.id===petDisplayId)&&(petAway||compactFusion))recoverDisplayOwner();
       displaysChanged();
     });
     screen.on('display-added', displaysChanged);

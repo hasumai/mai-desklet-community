@@ -56,4 +56,12 @@ button[data-file-drop] #glint{opacity:.72}
 #pet[data-placement] #parcel-mark{visibility:hidden}
 #parcel-mark .parcel-back{fill:var(--pet-fill,var(--palette-000));stroke:var(--pet-stroke,none);stroke-width:.7}
 #parcel-mark:hover .parcel-back{stroke:currentColor;stroke-width:1.3}
+#pet[data-covered] *{animation-play-state:paused!important}
+#locator-trail{display:none;fill:none;stroke:Highlight;stroke-width:2;stroke-linecap:round;stroke-dasharray:2 4;pointer-events:none}
+#pet[data-locating] #locator-trail{display:inline;animation:locator-fade 3.2s ease-out forwards}
+@keyframes locator-fade{0%,55%{opacity:.95}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#pet[data-locating] #locator-trail{animation:none}}
+@keyframes peer-trail{0%,60%{stroke-width:3;stroke-opacity:1}100%{stroke-width:1;stroke-opacity:.35}}
+#pet[data-locating] #skin{stroke:Highlight;stroke-width:2;animation:peer-trail 1s ease-out 3}
+@media(prefers-reduced-motion:reduce){#pet[data-locating] #skin{animation:none}}
 @media(forced-colors:active){#parcel-mark{color:CanvasText}#parcel-mark .parcel-back{fill:Canvas;stroke:CanvasText}}

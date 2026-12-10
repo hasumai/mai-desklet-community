@@ -23,7 +23,7 @@ export function duetPlayer(doc,side){
   const target=isPet?doc.querySelector('#joint-pet-eyes'):clock?doc.querySelector('#compact-clock'):doc.querySelector('#joint-island-eyes');
   if(!host||!target)return;
   const mark=doc.createElement('span');mark.className='duet-mark';mark.textContent=glyphs[event.pose];mark.setAttribute('aria-hidden','true');host.append(mark);badge=mark;
-  if(!media.matches)animation=target.animate([{}, {...poses[event.pose],offset:.44},{}],{duration:event.beat,easing:'ease-in-out'});
+  if(!media.matches&&!doc.querySelector('.low-power'))animation=target.animate([{}, {...poses[event.pose],offset:.44},{}],{duration:event.beat,easing:'ease-in-out'});
  };
 }
 export function duetPanel(doc,desktop){

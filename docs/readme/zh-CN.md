@@ -4,7 +4,7 @@
 
 MAI Desklet 把待办、番茄钟和工作回顾放进 Windows 屏幕顶部的一枚胶囊。早上排好执行队列，做事时只展开当前任务，收工后就能从时间线上找回今天完成了什么。也可以让一只史莱姆沿桌面边缘巡视，需要时在它停下的地方展开面板。
 
-**[下载 Windows x64 测试版](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.202)** · [查看所有版本](https://github.com/hasumai/mai-desklet-community/releases) · [反馈问题或建议](https://github.com/hasumai/mai-desklet-community/issues)
+**[下载 Windows x64 测试版](https://github.com/hasumai/mai-desklet-community/releases/tag/v0.3.0-beta.203)** · [查看所有版本](https://github.com/hasumai/mai-desklet-community/releases) · [反馈问题或建议](https://github.com/hasumai/mai-desklet-community/issues)
 
 ![今日看板示例，左侧时间轴标出番茄时段和任务完成节点，右侧按时间列出明细](../media/today.png)
 
@@ -18,11 +18,13 @@ MAI Desklet 把待办、番茄钟和工作回顾放进 Windows 屏幕顶部的�
 
 桌宠角标会区分状态：水滴提示喝水，旗子提示任务到期，日历提示日程开始。悬停可读提示；点击提醒角标可查看或延后。桌宠获得键盘焦点时，按 B 可打开角标。
 
+桌宠离岛后，时钟上的箭头会指向它。点击箭头，桌宠身边会出现短时轨迹，再点桌宠可让时钟回亮。遇到轮廓异常，可以在桌宠菜单中选择「采样下次拖动轮廓」，完成拖动后将回放保存为本地 HTML。文件仅包含轮廓坐标与相对输入时间。
+
 ## 安装与首次使用
 
 默认按系统地区显示日期、时间和周起始日。在设置中可选周日或周一、12 或 24 小时制、毫升或美制液量盎司。TXT 周总结和新生成的 AI 周报使用当前界面语言。
 
-1. 在上方下载页展开 **Assets**，选择 `MAI-Desklet-0.3.0-beta.202-Setup-x64.exe`。适用于 Windows 10/11 x64，安装版可从开始菜单直接运行，无需安装 Node.js 或保留命令行窗口。
+1. 在上方下载页展开 **Assets**，选择 `MAI-Desklet-0.3.0-beta.203-Setup-x64.exe`。适用于 Windows 10/11 x64，安装版可从开始菜单直接运行，无需安装 Node.js 或保留命令行窗口。
 2. 从开始菜单打开 **MAI Desklet**。首次引导可选「稍后设置」。将鼠标移到顶部胶囊，或点击胶囊展开。展开后点左上角的功能名称，可以切换卡片。
 3. 按 `Ctrl + Alt + Q`，输入「校对演示文案」，选择「记下」。未指定日期时默认安排在今天。也可以输入「明天下午三点 校对演示文案」，录入框会先显示识别出的日期和截止时间。
 4. 打开「待办清单」核对新任务，再点右上角看板图标进入「待办优先级」。做完以后勾选这项待办，回到「今日轨迹」就能看到第一个完成节点。
@@ -33,8 +35,8 @@ MAI Desklet 把待办、番茄钟和工作回顾放进 Windows 屏幕顶部的�
 此测试版安装包尚未签名。可从同一发布页下载同名的 `.sha256` 文件，在两个文件所在的目录运行以下 PowerShell 命令。两行摘要应一致，字母大小写不影响比对。
 
 ```powershell
-(Get-FileHash .\MAI-Desklet-0.3.0-beta.202-Setup-x64.exe -Algorithm SHA256).Hash
-Get-Content .\MAI-Desklet-0.3.0-beta.202-Setup-x64.exe.sha256
+(Get-FileHash .\MAI-Desklet-0.3.0-beta.203-Setup-x64.exe -Algorithm SHA256).Hash
+Get-Content .\MAI-Desklet-0.3.0-beta.203-Setup-x64.exe.sha256
 ```
 
 </details>

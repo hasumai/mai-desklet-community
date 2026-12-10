@@ -1,4 +1,5 @@
 import {fusionPhaseAt,fusionDuration} from './fusion-timing.mjs';
+import {geometryCache,contourSamples,frameBudget} from './companion-render-budget.mjs';
 import {fusionBridge} from './fusion-bridge.mjs';
 import {clockSkin} from './clock-skin.mjs';
 import {distanceTable,contourSurface} from './fusion-contour.mjs';
@@ -44,9 +45,11 @@ function blend(a,b,k){
  const overlap=Math.max(k-Math.abs(a-b),0);
  return Math.min(a,b)-overlap*overlap/(4*k);
 }
-function samplePath(path,count){
- const len=path.getTotalLength();
- return Array.from({length:count},(_,i)=>path.getPointAtLength(len*i/count));
+export {pairedFrame} from './companion-render-budget.mjs';
+const shapeFields=geometryCache(8),clockOutlines=geometryCache(8);
+export function sampleClockOutline(path,width,height){
+ return clockOutlines.get([width,height,path.getAttribute('d')].join('/'),()=>
+  contourSamples(path,96).map(p=>({x:p.x/width,y:p.y/height})));
 }
 export function fusionResponse(t,away,{entry='left',speed=.45,quiet=false}={}){
  const level=quiet?.35:1,v=Number.isFinite(speed)?clamp(speed):.45;
@@ -144,32 +147,36 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
  const depth=56*zoom,fullWidth=184*zoom;
  const slimWidth=132*zoom;
  const receivedWidth=Number.isFinite(fusion.clockWidth)&&fusion.clockWidth>0?fusion.clockWidth:slimWidth;
- const fieldFor=(width,contact)=>distanceTable(clockSkin(width,depth,contact).map(p=>({x:p.x-width/2,y:p.y})));
+ const fieldFor=(width,contact)=>shapeFields.get('clock/'+width+'/'+contact,()=>distanceTable(clockSkin(width,depth,contact).map(p=>({x:p.x-width/2,y:p.y}))));
  const clockField=fieldFor(fullWidth,0);
  const slimField=fusion.clockBoundary
-  ?distanceTable(fusion.clockBoundary.map(p=>({x:(p.x-66)*zoom,y:p.y*zoom})))
+  ?shapeFields.get('sample/'+JSON.stringify(fusion.clockBoundary),()=>distanceTable(fusion.clockBoundary.map(p=>({x:(p.x-66)*zoom,y:p.y*zoom}))))
   :fieldFor(slimWidth,shape.shoulderContact||0);
  skin.setAttribute('d',shape.path);
- const petPoints=samplePath(skin,100).map(p=>({x:(p.x-32)*unit,y:p.y*unit}));
- const petField=distanceTable(petPoints);
+ const sampleCount=fusion.onBattery?64:100;
+ const {petPoints,petField}=shapeFields.get([shape.path,size,sampleCount].join('/'),()=>{
+  const petPoints=contourSamples(skin,sampleCount).map(p=>({x:(p.x-32)*unit,y:p.y*unit}));
+  return {petPoints,petField:distanceTable(petPoints)};
+ });
  const bodyWidth=Math.max(...petPoints.map(p=>p.x))-Math.min(...petPoints.map(p=>p.x));
  const bodyArea=Math.abs(petPoints.reduce((sum,p,i)=>{
   const q=petPoints[(i+1)%petPoints.length];return sum+p.x*q.y-q.x*p.y;
  },0))/2;
  const dropped=Number.isFinite(fusion.dropY),startY=dropped?fusion.dropY/scale:0;
  const extent=fusionExtent(offset,size,startY,shape.points);
- const surface=contourSurface(extent.left,extent.right,extent.bottom);
+ const surfaces=geometryCache(2),budget=frameBudget(fusion.hz),screenCenter=Number.isFinite(fusion.center)?fusion.center:win.innerWidth/2;
  const entry=fusion.entry||(offset<0?'left':'right'),response={entry,speed:fusion.speed,quiet};
  const duration=fusionResponse(0,away,response).duration;
  const epoch=()=>win.performance.timeOrigin+win.performance.now();
  const timing=fusion.timing;
+ let endpointTimer=0,battery=fusion.onBattery===true,previousFrame=null,skipFlash=false;
  let frame=0,start=null,closed=false,reported=false,phase=timing?fusionPhaseAt(timing,epoch()):clamp(startPhase);
  const late=()=>Boolean(timing&&epoch()>timing.endsAt+100);
  function cancel(){
-  if(closed)return;closed=true;win.cancelAnimationFrame(frame);
+  if(closed)return;closed=true;win.clearTimeout(endpointTimer);win.cancelAnimationFrame(frame);
   svg.remove();island.classList.remove('compact-fusing');island.style.removeProperty('--fusion-clock');
  }
- function finish(){if(!closed&&!reported){reported=true;win.cancelAnimationFrame(frame);if(away)eyes.style.visibility='hidden';done();}}
+ function finish(){if(!closed&&!reported){reported=true;win.clearTimeout(endpointTimer);win.cancelAnimationFrame(frame);if(away)eyes.style.visibility='hidden';done();}}
  function paint(t){
   const p=fusionPose(t,offset,size,shape.face,away);
   const cue=fusionResponse(t,away,response);
@@ -200,14 +207,17 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
   const shoulderMark=(Number.isFinite(entryX)?clamp(entryX)-.5:entry==='left'?-.35:entry==='right'?.35:side*.2)*p.width+cue.spread;
   if(Number.isFinite(fusion.entryPoint?.[1]))grad.setAttribute('cy',depth*clamp(fusion.entryPoint[1]));
   grad.setAttribute('cx',shoulderMark);
-  seam.style.opacity='calc('+cue.seam+' * var(--seam-strength,.72))';
+  seam.style.opacity='calc('+(skipFlash?0:cue.seam)+' * var(--seam-strength,.72))';
   svg.style.setProperty('--shadow-depth',String(1.4+1.7*(1-p.birth))+'px');
-  const center=Number.isFinite(fusion.center)&&Math.abs(fusion.center-win.innerWidth/2)<=1?fusion.center:win.innerWidth/2;
+  const center=screenCenter;
   stage.setAttribute('transform','translate('+center+' 0) scale('+scale+')');
   // A rounded join develops after the sampled release pose.
   const join=dropped?.08+(1+5.8*p.birth)*ease(t,0,.18):1+5.8*p.birth;
   const core=petField.core;
   const coreX=p.footX+p.shear*ease(core.y,0,44*unit)+core.x*p.sx*(core.x*side>0?farScale:1);
+  const step=budget.level===3?1.75:1.25;
+  const surface=surfaces.get(step,()=>contourSurface(extent.left,extent.right,extent.bottom,step));
+  if(budget.level>=2)p.shear*=.65;
   const path=surface(y=>{
    const v=(y-dy)/p.sy,lean=ease(v,0,44*unit),cx=p.footX+p.shear*lean;
    const shoulderWeight=ease(y,0,depth);
@@ -226,7 +236,7 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
   },[{x:0,y:depth/2},{x:coreX,y:Math.max(.01,dy+core.y*p.sy)}]);
   skin.setAttribute('d',path);seam.setAttribute('d',path);
   glint.setAttribute('transform','translate('+(p.footX+p.shear*.52)+' '+dy+') scale('+unit*p.sx+' '+unit*p.sy+') translate(-32 0)');
-  glint.style.opacity=.17*ease(p.birth,.45,.96);
+  glint.style.opacity=skipFlash||budget.level?0:.17*ease(p.birth,.45,.96);
   eyes.setAttribute('transform','translate('+p.eyeX+' '+p.eyeY+') rotate('+angle+') scale('+p.eyeScale+' '+p.eyeHeight*p.eyeSquash+')');
   island.style.setProperty('--fusion-clock',p.clockShift+'px');
  }
@@ -234,9 +244,20 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
   if(closed)return;
   if(doc.hidden||win.matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
   start??=now-phase*duration;const t=phase=timing?Math.max(phase,fusionPhaseAt(timing,win.performance.timeOrigin+now)):clamp((now-start)/duration);
-  paint(t);if(t===1){finish();return;}
+  skipFlash=previousFrame!==null&&now-previousFrame>=100;previousFrame=now;
+  const before=win.performance.now();paint(t);budget.sample(win.performance.now()-before);if(t===1){finish();return;}
   frame=win.requestAnimationFrame(draw);
  }
- island.classList.add('compact-fusing');paint(phase);frame=win.requestAnimationFrame(draw);
- return {cancel,finish,away,late,phase:()=>timing?fusionPhaseAt(timing,epoch()):phase,residue:()=>Math.sign(offset||-1)*fusionResponse(phase,away,response).seam};
+ function schedule(){
+  if(battery){
+   const remaining=timing?timing.endsAt-epoch():(1-phase)*duration;
+   endpointTimer=win.setTimeout(()=>{if(!closed&&!reported){phase=1;skipFlash=true;paint(1);finish();}},Math.max(0,remaining));
+  }else frame=win.requestAnimationFrame(draw);
+ }
+ function setBattery(value){
+  if(closed||reported||battery===value)return;
+  battery=value;win.cancelAnimationFrame(frame);win.clearTimeout(endpointTimer);schedule();
+ }
+ island.classList.add('compact-fusing');paint(phase);schedule();
+ return {cancel,finish,setBattery,away,late,phase:()=>timing?fusionPhaseAt(timing,epoch()):phase,residue:()=>Math.sign(offset||-1)*fusionResponse(phase,away,response).seam};
 }

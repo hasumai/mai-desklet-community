@@ -10,6 +10,15 @@ function wallSpan(area,distance,size,quarter=false){
  return [base+(quarter?length*part/4:0)+size/2,base+(quarter?length*(part+1)/4:length)-size/2];
 }
 function touches(p,s,r){return r&&p.x<r.x+r.width&&p.x+s>r.x&&p.y<r.y+r.height&&p.y+s>r.y;}
+// Reserve the actual caption buttons whenever Windows provides their bounds.
+function captionSafeBounds(bounds,caption,area){
+ if(!caption||bounds.x>=caption.x+caption.width||bounds.x+bounds.width<=caption.x||
+    bounds.y>=caption.y+caption.height||bounds.y+bounds.height<=caption.y)return bounds;
+ const left=caption.x-bounds.width,right=caption.x+caption.width;
+ if(left>=area.x)return {...bounds,x:left};
+ if(right+bounds.width<=area.x+area.width)return {...bounds,x:right};
+ return {...bounds,y:clamp(caption.y+caption.height,area.y,area.y+area.height-bounds.height)};
+}
 function createSpace({directory,sample,displayList,selectedDisplay,selectDisplay,redraw,selectRegion,requestPlaceName=()=>{},translate=s=>s,now=Date.now}){
  const file=path.join(directory,'companion-space.json');
  let saved={};try{saved=JSON.parse(fs.readFileSync(file,'utf8'))||{};}catch{}
@@ -48,7 +57,7 @@ function createSpace({directory,sample,displayList,selectedDisplay,selectDisplay
   const full=!!context.fullscreen||context.presenting===true;
   if(hiddenUntil&&now()>=hiddenUntil&&!full&&context.onDesktop!==false){hiddenUntil=0;warmAt=now();}
   const app=foregroundApp;
-  return {hidden:!!hiddenUntil||!!app&&apps.has(app),quiet:full||presentation||quietUntil>now(),simple,warming:warmAt>0&&now()-warmAt<10000,restricted};
+  return {fullscreen:!!context.fullscreen,hidden:!!hiddenUntil||!!app&&apps.has(app),quiet:full||presentation||quietUntil>now(),simple,warming:warmAt>0&&now()-warmAt<10000,restricted};
  }
  function decode(s){return typeof s.application==='string'?Buffer.from(s.application,'base64').toString('utf8').slice(0,256).toLowerCase():'';}
  async function refresh(){if(busy)return;busy=true;try{
@@ -74,7 +83,15 @@ function createSpace({directory,sample,displayList,selectedDisplay,selectDisplay
  function returnDisplay(){if(preferred!==null&&selectedDisplay()?.id!==preferred&&displayList().some(d=>d.id===preferred))selectDisplay(preferred);}
  function protect(a,s,distance,canNudge=true){
   if(canNudge)distance=outsideGaps(a,s,distance);
-  const w=context.window;if(!canNudge||!region||!w||region.id!==context.windowId||foregroundApp!==region.app)return distance;
+  const w=context.window;
+  if(canNudge&&context.maximized&&w){
+   const caption=context.caption||{x:w.x+w.width-150,y:w.y,width:150,height:42};
+   if(touches(routePoint(a,s,distance),s,caption)){
+    const before=caption.x-a.x-s/2-1,after=caption.x+caption.width-a.x+s/2+1;
+    distance=clamp(before>=s/2?before:after,s/2,a.width-s/2);
+   }
+  }
+  if(!canNudge||!region||!w||region.id!==context.windowId||foregroundApp!==region.app)return distance;
   const u=region.unit,r={x:w.x+u.x*w.width,y:w.y+u.y*w.height,width:u.width*w.width,height:u.height*w.height};
   if(!touches(routePoint(a,s,distance),s,r))return distance;
   const perimeter=2*(a.width+a.height),step=Math.max(8,s/2);
@@ -127,4 +144,4 @@ function createSpace({directory,sample,displayList,selectedDisplay,selectDisplay
  }
  return {state,refresh,action,relocate,nudge,move,protect,menu,returnDisplay};
 }
-module.exports={createSpace,wallSpan};
+module.exports={createSpace,wallSpan,captionSafeBounds};

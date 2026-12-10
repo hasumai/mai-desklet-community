@@ -10,7 +10,7 @@ if(relay){
   if(value&&dialog.open)dialog.close();
   window.dispatchEvent(new CustomEvent('island-relay-session',{detail:{locked:value}}));
  }
- const reasons={display:'目的显示器已断开',locked:'解锁后继续',closed:'窗口已关闭',reload:'窗口已重载',saved:'已保存草稿',restart:'已保存草稿'};
+ const reasons={desktop:'接收端在其他桌面',display:'目的显示器已断开',locked:'解锁后继续',closed:'窗口已关闭',reload:'窗口已重载',saved:'已保存草稿',restart:'已保存草稿'};
  async function refresh(show=false){
   const epoch=++revision,result=await relay.list();
   if(epoch!==revision||!result?.items)return;

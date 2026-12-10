@@ -3,8 +3,8 @@ import {petTimings,petRecallLabels} from './companion-timings.mjs';
 
 const edges = ['top','right','bottom','left'];
 const sides = {top:'上',right:'右',bottom:'下',left:'左'};
-const newOptions=['petClock','petSteady','petClickHint','petSideButton'];
-const labels = {petClock:uiText('显示收起时钟'),petSteady:uiText('手稳容差'),petClickHint:uiText('显示点击提示'),petSideButton:uiText('示范抚摸侧键'),petRecallTarget:uiText('点击史莱姆打开'),petFocusQuiet:uiText('专注时保持安静'),mode:uiText('显示模式'),edges:uiText('本机巡视边'),workOnly:uiText('仅在工作时段巡视'),returnOnFold:uiText('收起后回到史莱姆'),petLongPress:uiText('长按操作'),petClickPlace:uiText('点击放置'),petThrowAssist:uiText('抛掷辅助'),petHoverOpen:uiText('悬停展开'),petHoverDelay:uiText('悬停等待'),petHoldDelay:uiText('长按等待')};
+const newOptions=['petAnnounce','petClock','petSteady','petClickHint','petSideButton'];
+const labels = {petAnnounce:uiText('播报桌宠位置变化'),petClock:uiText('显示收起时钟'),petSteady:uiText('手稳容差'),petClickHint:uiText('显示点击提示'),petSideButton:uiText('示范抚摸侧键'),petRecallTarget:uiText('点击史莱姆打开'),petFocusQuiet:uiText('专注时保持安静'),mode:uiText('显示模式'),edges:uiText('本机巡视边'),workOnly:uiText('仅在工作时段巡视'),returnOnFold:uiText('收起后回到史莱姆'),petLongPress:uiText('长按操作'),petClickPlace:uiText('点击放置'),petThrowAssist:uiText('抛掷辅助'),petHoverOpen:uiText('悬停展开'),petHoverDelay:uiText('悬停等待'),petHoldDelay:uiText('长按等待')};
 const gestureDefaults = {petFocusQuiet:true,petRecallTarget:'assistant',petLongPress:false,petClickPlace:false,petThrowAssist:false,...petTimings()};
 const defaults = {mode:'top',edges,workOnly:false,returnOnFold:false,...gestureDefaults};
 
