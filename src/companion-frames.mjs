@@ -101,9 +101,9 @@ export function sampleContour(previous,current,fraction,expression){
 // Keep the native window at its real sampled position. Interpolate only the
 // material inside it, including the contact against each actual wall.
 export function createPoseFrames(draw,now,schedule,cancel){
- let previous,current,arrival=0,span=0,handle=null,playing=null;
+ let previous,current,arrival=0,span=0,handle=null,playing=null,lastPose;
  function stop(){if(handle!==null)cancel(handle);handle=null;}
- function reset(){stop();previous=current=playing=null;}
+ function reset(){stop();previous=current=playing=lastPose=null;}
  function queue(){if(handle===null&&current)handle=schedule(render);}
  function render(time){
   handle=null;
@@ -113,11 +113,16 @@ export function createPoseFrames(draw,now,schedule,cancel){
   if(playing){
    const progress=clamp((time-playing.start)/playing.duration,0,1);
    expression=bodyPoseAt(playing.score,progress);
+   if(playing.from&&progress<.18){
+    const blend=progress/.18;
+    expression=Object.fromEntries(Object.entries(expression).map(([k,v])=>[k,mix(playing.from[k]??0,v,blend)]));
+   }
    if(time>=playing.start+playing.duration+(playing.hold?96:0)){
     if(playing.hold)expression=undefined;
     playing=null;
    }
   }
+  lastPose=expression;
   draw(sampleContour(previous,current,fraction,expression));
   if(fraction<1||playing)queue();
  }
@@ -130,7 +135,7 @@ export function createPoseFrames(draw,now,schedule,cancel){
    current=input;arrival=time;
    if(continuous)queue();else{stop();render(time);}
   },
-  play(score,start,duration,hold=false){playing=score?{score,start,duration,hold}:null;queue();},
+  play(score,start,duration,hold=false,carryPose=false){playing=score?{score,start,duration,hold,from:carryPose?lastPose:null}:null;queue();},
   clearScore(){playing=null;},
   reset
  };

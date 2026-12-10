@@ -10,12 +10,40 @@ function wallSpan(area,distance,size,quarter=false){
  return [base+(quarter?length*part/4:0)+size/2,base+(quarter?length*(part+1)/4:length)-size/2];
 }
 function touches(p,s,r){return r&&p.x<r.x+r.width&&p.x+s>r.x&&p.y<r.y+r.height&&p.y+s>r.y;}
-function createSpace({directory,sample,displayList,selectedDisplay,selectDisplay,redraw,selectRegion,now=Date.now}){
+function createSpace({directory,sample,displayList,selectedDisplay,selectDisplay,redraw,selectRegion,requestPlaceName=()=>{},translate=s=>s,now=Date.now}){
  const file=path.join(directory,'companion-space.json');
  let saved={};try{saved=JSON.parse(fs.readFileSync(file,'utf8'))||{};}catch{}
  let apps=new Set(Array.isArray(saved.apps)?saved.apps.filter(a=>typeof a==='string'):[]),preferred=Number.isSafeInteger(saved.display)?saved.display:null;
  let simple=Boolean(saved.simple),hiddenUntil=0,presentation=false,quietUntil=0,context={},foregroundApp="",recent=null,region=null,restricted=null,pushes=[],warmAt=0,blocked=false,suspended=false,busy=false;
- function persist(){const temp=file+'.tmp';fs.writeFileSync(temp,JSON.stringify({apps:[...apps],display:preferred,simple}));fs.renameSync(temp,file);}
+ const validLocation=p=>p&&Number.isSafeInteger(p.display)&&['top','right','bottom','left'].includes(p.edge)&&Number.isFinite(p.fraction)&&p.fraction>=0&&p.fraction<=1;
+ const validName=name=>typeof name==='string'&&name.trim().length>0&&name.length<=48&&!/[\x00-\x1f\x7f]/.test(name);
+ let places=Array.isArray(saved.places)?saved.places.filter(p=>validLocation(p)&&validName(p.name)):[];
+ let gaps=Array.isArray(saved.gaps)?saved.gaps.filter(validLocation):[];
+ let naming=null,nameRequest=0;
+ function location(a,distance){return {display:selectedDisplay()?.id,...edgePosition(a,distance)};}
+ function distanceFor(a,p){
+  const {width:w,height:h}=a,f=p.fraction;
+  return {top:f*w,right:w+f*h,bottom:w+h+(1-f)*w,left:2*w+h+(1-f)*h}[p.edge];
+ }
+ function saveName(value){
+  if(!naming||naming.id!==value?.id)return false;
+  if(value.name===null){naming=null;return true;}
+  if(!validName(value.name)||places.some(p=>p.name===value.name.trim()))return false;
+  const next={...naming.place,name:value.name.trim()};places.push(next);
+  try{persist();}catch{places.pop();return false;}
+  naming=null;return true;
+ }
+ function outsideGaps(a,s,distance,dir=0){
+  const total=2*(a.width+a.height),radius=Math.min(s*1.5,total/12),id=selectedDisplay()?.id;
+  const centers=gaps.filter(p=>p.display===id).map(p=>distanceFor(a,p));
+  const diff=(x,y)=>((x-y+total/2)%total+total)%total-total/2;
+  if(!centers.some(c=>Math.abs(diff(distance,c))<radius))return distance;
+  const exits=centers.flatMap(c=>[c-radius-1,c+radius+1]).filter(x=>centers.every(c=>Math.abs(diff(x,c))>=radius));
+  const directed=dir?exits.filter(x=>diff(x,distance)*dir>=0):exits;
+  const options=directed.length?directed:exits;
+  return options.reduce((best,x)=>best===null||Math.abs(diff(x,distance))<Math.abs(diff(best,distance))?x:best,null)??distance;
+ }
+ function persist(){const temp=file+'.tmp';fs.writeFileSync(temp,JSON.stringify({apps:[...apps],display:preferred,simple,places,gaps}));fs.renameSync(temp,file);}
  function state(){
   const full=!!context.fullscreen||context.presenting===true;
   if(hiddenUntil&&now()>=hiddenUntil&&!full&&context.onDesktop!==false){hiddenUntil=0;warmAt=now();}
@@ -29,6 +57,7 @@ function createSpace({directory,sample,displayList,selectedDisplay,selectDisplay
   const x=state();if(x.hidden!==blocked||x.quiet!==suspended){if((blocked&&!x.hidden)||(suspended&&!x.quiet))warmAt=now();blocked=x.hidden;suspended=x.quiet;redraw();}
  }finally{busy=false;}}
  function action(key,value){
+  if(key==='save-place-name')return saveName(value);
   if(key==='privacy'){presentation=value?.presentation===true;quietUntil=Number.isFinite(value?.quietUntil)?value.quietUntil:0;}
   else if(key==='hide'){hiddenUntil=now()+900000;}
   else if(key==='wake'){hiddenUntil=0;warmAt=now();}
@@ -44,6 +73,7 @@ function createSpace({directory,sample,displayList,selectedDisplay,selectDisplay
  }
  function returnDisplay(){if(preferred!==null&&selectedDisplay()?.id!==preferred&&displayList().some(d=>d.id===preferred))selectDisplay(preferred);}
  function protect(a,s,distance,canNudge=true){
+  if(canNudge)distance=outsideGaps(a,s,distance);
   const w=context.window;if(!canNudge||!region||!w||region.id!==context.windowId||foregroundApp!==region.app)return distance;
   const u=region.unit,r={x:w.x+u.x*w.width,y:w.y+u.y*w.height,width:u.width*w.width,height:u.height*w.height};
   if(!touches(routePoint(a,s,distance),s,r))return distance;
@@ -66,11 +96,31 @@ function createSpace({directory,sample,displayList,selectedDisplay,selectDisplay
   let value=base+step,turn=false;
   if(restricted&&restricted.display===selectedDisplay()?.id){const [lo,hi]=restricted.span;value=clamp(value,lo,hi);turn=value!==base+step;}
   if(pushes.some(push=>push.display===selectedDisplay()?.id&&now()<push.until&&Math.abs(value-push.origin)<push.radius&&Math.abs(base-push.origin)>Math.abs(value-push.origin))){value=base;turn=true;}
-  return {at:protect(a,s,value),turn};
+  return {at:protect(a,s,outsideGaps(a,s,value,Math.sign(step))),turn};
  }
  function menu(a,s,distance,onMove){
   const act=(label,key,value)=>({label,click:()=>action(key,value)}),list=displayList();
-  return [{label:'让出位置',submenu:[{label:'挪开一个身位',click:()=>onMove(nudge(a,s,distance))},act('暂隐 15 分钟','hide'),{...act('避让当前应用','avoid-active'),enabled:!!recent},{...act('圈选当前窗口禁区','region'),enabled:!!recent},...(region?[act('取消窗口禁区','clear-region')]:[]),...(apps.size?[act('清空应用避让','clear-apps')]:[])]},
+  const here=location(a,distance),inGap=outsideGaps(a,s,distance)!==distance;
+  const locations=[{label:translate('命名当前停靠点…'),enabled:validLocation(here),click:()=>{
+   naming={id:++nameRequest,place:here};requestPlaceName(naming.id);
+  }},{label:translate(inGap?'清除此屏的避让段':'避让这段边缘'),click:()=>{
+   if(inGap)gaps=gaps.filter(p=>p.display!==here.display);
+   else if(validLocation(here))gaps.push(here);
+   persist();onMove(outsideGaps(a,s,distance));redraw();
+  }}];
+  if(!inGap&&gaps.some(p=>p.display===here.display))locations.push({label:translate('清除此屏的避让段'),click:()=>{
+   gaps=gaps.filter(p=>p.display!==here.display);persist();redraw();
+  }});
+  for(const p of places)locations.push({label:p.name.replaceAll('&','&&'),submenu:[
+   {label:translate(list.some(d=>d.id===p.display)?'前往停靠点':'临时停靠在当前屏'),click:()=>{
+    const destination=displayList().find(d=>d.id===p.display)||selectedDisplay();
+    if(!destination?.workArea)return;
+    if(selectedDisplay()?.id!==destination.id)selectDisplay(destination.id);
+    onMove(distanceFor(destination.workArea,p),true);
+   }},
+   {label:translate('移除停靠点'),click:()=>{places=places.filter(item=>item!==p);persist();redraw();}}
+  ]});
+  return [{label:translate('停靠点与避让'),submenu:locations},{label:'让出位置',submenu:[{label:'挪开一个身位',click:()=>onMove(nudge(a,s,distance))},act('暂隐 15 分钟','hide'),{...act('避让当前应用','avoid-active'),enabled:!!recent},{...act('圈选当前窗口禁区','region'),enabled:!!recent},...(region?[act('取消窗口禁区','clear-region')]:[]),...(apps.size?[act('清空应用避让','clear-apps')]:[])]},
    {label:'巡视范围 · '+list.length+' 屏',submenu:[{...act('随拖动位置','display',null),type:'radio',checked:preferred===null},...list.map((d,i)=>({...act(d.label||'显示器 '+(i+1),'display',d.id),type:'radio',checked:d.id===preferred})),{type:'separator'},
    {label:'停留在这段边缘',type:'checkbox',checked:!!restricted,click:()=>{restricted=restricted?null:{display:selectedDisplay()?.id,span:wallSpan(a,distance,s,true)};if(restricted)onMove(clamp((distance%(2*(a.width+a.height))+2*(a.width+a.height))%(2*(a.width+a.height)),...restricted.span));redraw();}}]},
    {...act('低干扰动作','simple'),type:'checkbox',checked:simple}];

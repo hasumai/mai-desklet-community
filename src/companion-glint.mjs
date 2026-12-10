@@ -1,9 +1,8 @@
 // Three rays intersect the current cheek. A straight contact patch gets a
 // shorter highlight. All control points are inset towards the face.
-export function cheekGlint(points,face,angle){
- const turn=angle*Math.PI/180,c=Math.cos(turn),s=Math.sin(turn);
- const ray=(x,y)=>{
-  const dx=x*c-y*s,dy=x*s+y*c;
+export function cheekGlint(points,face){
+ // A turn changes the illuminated patch while the desktop light stays fixed.
+ const ray=(dx,dy)=>{
   let nearest=Infinity;
   for(let j=points.length-1,i=0;i<points.length;j=i++){
    const a=points[j],b=points[i],ex=b[0]-a[0],ey=b[1]-a[1];

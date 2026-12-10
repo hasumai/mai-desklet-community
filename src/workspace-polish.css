@@ -675,8 +675,10 @@ button.usage-row,button.usage-board-rank{color:inherit;background:transparent;wi
 body:has(.dock-staging) .dock-handoff{z-index:0}
 #island.dock-staging,#island.compact-fusing{z-index:1}
 .compact-fusion-skin{stroke:none;position:fixed;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none;z-index:0;fill:var(--palette-000)}
-.compact-fusion-skin .fusion-material{fill:var(--palette-000);transition:fill var(--appearance-fade)}
+.compact-fusion-skin .fusion-material{filter:drop-shadow(0 var(--shadow-depth,2px) 2px var(--palette-0002));fill:var(--palette-000);transition:fill var(--appearance-fade)}
+[data-theme=paper] .compact-fusion-skin{--seam-strength:.43}
 @media(forced-colors:active){
+ .compact-fusion-skin .fusion-seam{stroke:Highlight;stroke-width:2}
  .compact-fusion-skin{forced-color-adjust:none}
  .compact-fusion-skin .fusion-material{fill:Canvas;stroke:CanvasText;stroke-width:1}
  .compact-fusion-skin .fusion-eyes rect{fill:CanvasText}
@@ -684,6 +686,15 @@ body:has(.dock-staging) .dock-handoff{z-index:0}
 .compact-fusion-skin .fusion-eyes{fill:var(--palette-f5f5f7)}
 #island.compact-fusing :is(#shell-vector,.island-ambient,#island-character){visibility:hidden}
 #island.compact-fusing:not(.open):not(.alarming) .compact-clock{left:calc(50% + var(--fusion-clock,0px));transition:none}
+
+.compact-clock{line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;font-family:Arial,"Yu Gothic UI","Microsoft YaHei",sans-serif}
+.compact-fusing .compact-clock{text-shadow:0 0 2px var(--palette-000),0 0 3px var(--palette-000)}
+.compact-clock .clock-hour,.compact-clock .clock-minute{display:inline-block;width:2ch;text-align:right}
+.compact-clock .clock-dayPeriod{display:inline-block;font-size:.62em;vertical-align:.12em}
+.clock-return-mark{display:none}
+.island.clock-muted:not(.open) .compact-clock{clip-path:inset(50%);pointer-events:none}
+.island.clock-muted.clock-only:not(.open):not(.alarming) .clock-return-mark{display:block;position:absolute;left:50%;top:50%;width:14px;height:5px;border-radius:4px;background:currentColor;transform:translate(-50%,-50%)}
+.island:not(.open) #expand:has(.compact-clock){font-variant-numeric:tabular-nums}
 
 /* Keep keyboard focus attached to the clock while its surrounding skin moves. */
 #island.compact-fusing #expand:focus-visible{outline:0}

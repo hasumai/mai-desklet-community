@@ -46,6 +46,10 @@ button[data-file-drop] #glint{opacity:.72}
 
 #parcel-mark{display:none;color:var(--pet-eye,var(--palette-fff));cursor:pointer}#pet[data-parcel] #parcel-mark{display:inline}
 
+@media(prefers-reduced-motion:no-preference){#eyes{transition:transform 260ms ease-out}}
+#pet[data-tired] #eyes{transform:scaleY(.65);transform-box:fill-box;transform-origin:center}
+#tracking{transition:transform 80ms ease-out}
+@media(prefers-reduced-motion:reduce){#tracking{transition:none}}
 #placement-cue{display:none;pointer-events:none;fill:var(--pet-fill,var(--palette-000));stroke:var(--pet-eye,var(--palette-fff));stroke-width:1.5}
 #placement-cue path{display:none;fill:none;stroke-linecap:round}
 #pet[data-placement] #placement-cue,#pet[data-placement="park"] #placement-cue .park,#pet[data-placement="precise"] #placement-cue .precise{display:inline}

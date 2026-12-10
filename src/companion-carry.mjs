@@ -242,7 +242,7 @@ function followHand(axis,target,dt,damping=22,frequency=28){
 }
 // A monotone cubic on each axis has no overshoot beyond its two endpoints.
 // Shared wall vertices therefore stay on the wall while free cheeks stay smooth.
-export function skinPath(points){
+export function skinPath(points,refine=false){
  const numeric=v=>v.toFixed(3);
  const point=p=>p.map(numeric).join(' ');
  const n=points.length;
@@ -254,7 +254,15 @@ export function skinPath(points){
  for(let i=0;i<n;i++){
   const j=(i+1)%n,p=points[i],q=points[j];
   if(p[0]===q[0]||p[1]===q[1])path+=' L'+point(q);
-  else path+=' C'+point(p.map((v,a)=>v+tangent[i][a]/3))+' '+point(q.map((v,a)=>v-tangent[j][a]/3))+' '+point(q);
+  else{
+   const a=p.map((v,k)=>v+tangent[i][k]/3),b=q.map((v,k)=>v-tangent[j][k]/3);
+   if(refine&&Math.hypot(q[0]-p[0],q[1]-p[1])>7){
+    // Split the long cubic exactly at its midpoint, retaining both endpoint tangents.
+    const mid=(a,b)=>a.map((v,k)=>(v+b[k])/2);
+    const u=mid(p,a),v=mid(a,b),w=mid(b,q),l=mid(u,v),r=mid(v,w);
+    path+=' C'+point(u)+' '+point(l)+' '+point(mid(l,r))+' C'+point(r)+' '+point(w)+' '+point(q);
+   }else path+=' C'+point(a)+' '+point(b)+' '+point(q);
+  }
  }
  return path+' Z';
 }
@@ -333,11 +341,19 @@ export function carryShape(skin,surface,reduced,onRotation,onMeasured){
  const tangentHistory=[];
  const inertia=[{value:0,speed:0},{value:0,speed:0}];
  const belly=[{value:0,speed:0},{value:0,speed:0}];
- let measurement=null;
+ let measurement=null,flank=null;
  let handX=0,handY=0,handAt=0,patches=null,home;
  function snapshot(){return {points:pointsOn(skin),face:[...face],angle};}
  function paintPose(p,measure,drawAt){
-  const path=skinPath(p.points);
+  const path=skinPath(p.points,mode==='carried');
+  if(mode==='carried'){
+   // Measure the actual carried contour, including the pointed or flattened flank.
+   const xs=p.points.map(q=>q[0]),lo=Math.min(...xs),hi=Math.max(...xs);
+   flank=[lo,hi].map(tip=>Math.min(64,Math.round(p.points.reduce((sum,q,i)=>{
+    const next=p.points[(i+1)%p.points.length];
+    return sum+(Math.abs((q[0]+next[0])*.5-tip)<=6?Math.hypot(q[0]-next[0],q[1]-next[1]):0);
+   },0))));
+  }
   const caps=p.caps?.length?p.caps.map(skinPath).join(' '):null;
   const fitted=(mode==='carried'&&(patches||wall?.sides.some(Boolean)))||mode==='returning'
    ?supportedFace(p.points,p.face):{face:p.face,scale:1};
@@ -425,7 +441,9 @@ export function carryShape(skin,surface,reduced,onRotation,onMeasured){
    if(mode==='edge')showEdge();
    else if(docked&&mode==='returning')attach();
   },
+  flank:()=>flank,
   press(x,y){
+   flank=null;
    pressedDuringLanding=mode==='returning';
    stopCarry();mode='pressed';grip=[x*64,y*64];
    source=pointsOn(skin);home={face:[...face],angle};

@@ -6,6 +6,7 @@ import { createPetGrowth } from './pet-growth.mjs';
 import {duetPlayer} from './joint-play-ui.mjs';
 import { createPetBrief } from './pet-office-brief.mjs';
 import { mountPetTransfer } from './companion-transfer.mjs';
+import { createHoverIntent } from './companion-intent.mjs';
 import { createEyeInteraction } from './eye-interaction.mjs';
 import { createIslandSeam, playCompactFusion } from './compact-fusion.mjs';
 import { shellGeometry, shellPath, contourDelta } from './shell-outline.mjs';
@@ -279,10 +280,11 @@ desktop?.onPetCarryState?.(state=>{
  }
 });
 desktop?.onPetContact?.(value=>{
+ if(Number.isSafeInteger(value?.token)&&(value.generation!==lastPetGeneration||value.token!==lastPetToken||value.revision!==clockRevision))return;
  contactSnapshot=value&&typeof value.path==='string'?value:null;
  const amount=contactSnapshot?.contact??value;
  islandContact=Number.isInteger(amount)?Math.max(-16,Math.min(16,amount)):0;
- islandSeam.contact(islandContact,petFocusQuiet());
+ islandSeam.contact(islandContact,petFocusQuiet(),value?.band,value?.arc);
  // ResizeObserver handles geometry changes independently of pressure updates.
  renderVectorShell(renderedGeometry||currentShellGeometry());
 });
@@ -306,7 +308,7 @@ desktop?.onPetAway?.((away,token,fusion,generation,reset=false)=>{
  const startPhase=reversing?1-compactHandoff.phase():0;
  const residue=reversing?compactHandoff.residue():0;
  compactHandoff?.cancel();compactHandoff=null;compactPainted=false;
- islandSeam.clear();
+ islandContact=0;contactSnapshot=null;islandSeam.clear();
  if(!away&&quietSeatArrival){const edge=quietSeatArrival;quietSeatArrival=null;islandSeam.dock(edge);}
  const eyes=$('island-character');
  cancelAnimationFrame(eyeHandoffFrame);
@@ -362,8 +364,8 @@ function updateSlime(){
  if(petTemporary||Date.now()-compactIdleSince>=8000){petReady=true;syncPetTraits();desktop?.petReady?.(true);}
 }
 function syncPetTraits(){
- const {theme,petLongPress,petClickPlace,petThrowAssist,petHoverOpen,petHoverDelay,petHoldDelay}=state.settings;
- desktop?.petTraits?.({focusQuiet:petFocusQuiet(),growth:petGrowth,affinity:petAffinity,theme,petLongPress,petClickPlace,petThrowAssist,petHoverOpen,petHoverDelay,petHoldDelay});
+ const {theme,petLongPress,petClickPlace,petThrowAssist,petHoverOpen,petHoverDelay,petHoldDelay,petSteady,petClickHint,petSideButton,petRecallTarget}=state.settings;
+ desktop?.petTraits?.({focusQuiet:petFocusQuiet(),growth:petGrowth,affinity:petAffinity,theme,petLongPress,petClickPlace,petThrowAssist,petHoverOpen,petHoverDelay,petHoldDelay,petSteady,petClickHint,petSideButton,petRecallTarget});
 }
 function setCompanionGrowth(value){
  if(!Number.isFinite(value)||value<0||value>1)return false;
@@ -1024,11 +1026,19 @@ function update(visibleOnly=false) {
   if ((!visibleOnly || cardVisible) && page==='ledger') {
     if(ledgerRenderedDay!==beijingDate(time))renderLedger(time);else renderMonthlySummary(time);
   }
-  const minute=Math.floor(time/60000)+':'+now.getTimezoneOffset();
+  island.classList.toggle('clock-muted',state.settings.petClock===false);
+  const minute=[Math.floor(time/60000),now.getTimezoneOffset(),regionLocale(),state.settings.timeFormat].join('/');
   if(minute!==lastHeaderMinute){
     lastHeaderMinute=minute;
-    const clock=now.toLocaleTimeString(regionLocale(),{hour:'numeric',minute:'2-digit',...timeOptions(state.settings.timeFormat)});
-    $('compact-clock').textContent=clock;
+    const formatter=new Intl.DateTimeFormat(regionLocale(),{hour:'numeric',minute:'2-digit',...timeOptions(state.settings.timeFormat)});
+    const clock=formatter.format(now),compact=$('compact-clock');
+    compact.setAttribute('datetime',now.toISOString());
+    compact.setAttribute('aria-label',clock);
+    compact.replaceChildren(...formatter.formatToParts(now).map(part=>{
+     const node=document.createElement('span');node.className='clock-'+part.type;
+     node.setAttribute('aria-hidden','true');node.textContent=part.value;return node;
+    }));
+    $('expand').setAttribute('aria-describedby','compact-clock compact-status');
     $('header-clock').replaceChildren(document.createTextNode(now.toLocaleDateString(regionLocale(),{month:'short',day:'numeric',weekday:'short'})+' '),Object.assign(document.createElement('b'),{textContent:clock}));
   }
   const remaining=remainingSeconds(state,time);
@@ -1823,9 +1833,23 @@ function reportCompactEyes() {
 }
  const petModes=$('pet-mode');
  const petOptions=$('pet-options');
- const petChoices={'pet-long-press':'petLongPress','pet-click-place':'petClickPlace','pet-throw-assist':'petThrowAssist','pet-hover-open':'petHoverOpen'};
+ const petChoices={'pet-long-press':'petLongPress','pet-click-place':'petClickPlace','pet-throw-assist':'petThrowAssist','pet-hover-open':'petHoverOpen','pet-clock':'petClock','pet-steady':'petSteady','pet-click-hint':'petClickHint'};
  const preview=$('pet-hover-preview'),hoverDelay=$('pet-hover-delay');
- let previewTimer;
+ let previewTimer,learningSide=false;
+ const previewIntent=createHoverIntent();
+ function sideControls(){
+  const side=state.settings.petSideButton,learn=$('pet-side-learn');
+  learn.textContent=learningSide?uiText('请按要绑定的鼠标侧键'):side?uiText('已绑定侧键')+' '+(side+1):uiText('示范抚摸侧键');
+  learn.setAttribute('aria-pressed',String(learningSide));$('pet-side-clear').hidden=!side;
+ }
+ $('pet-side-learn').onclick=()=>{learningSide=!learningSide;sideControls();};
+ $('pet-side-learn').onpointerdown=e=>{
+  if(!learningSide||e.pointerType!=='mouse'||![3,4].includes(e.button))return;
+  e.preventDefault();state.settings.petSideButton=e.button;learningSide=false;storePetPreference();
+ };
+ $('pet-side-learn').onauxclick=e=>{if([3,4].includes(e.button))e.preventDefault();};
+ $('pet-side-learn').onblur=()=>{learningSide=false;sideControls();};
+ $('pet-side-clear').onclick=()=>{state.settings.petSideButton=0;learningSide=false;storePetPreference();};
  function resetHoverPreview(){
   clearTimeout(previewTimer);
   preview.textContent=uiText('试一下');delete preview.dataset.preview;
@@ -1840,7 +1864,7 @@ function reportCompactEyes() {
  }
  function syncPetTimings(){
   const {petHoverOpen,petHoverDelay,petHoldDelay}=state.settings;
-  resetHoverPreview();
+  resetHoverPreview();sideControls();
   hoverDelay.value=String(petHoverDelay);
   hoverDelay.disabled=preview.disabled=!petHoverOpen;
   $('pet-hover-value').textContent=(petHoverDelay/1000)+uiText(' 秒');
@@ -1848,10 +1872,17 @@ function reportCompactEyes() {
   for(const b of petOptions.querySelectorAll('[data-hold-delay]'))b.setAttribute('aria-pressed',String(Number(b.dataset.holdDelay)===petHoldDelay));
  }
  function storePetPreference(){
-  syncPetTimings();syncPetTraits();save();
+  syncPetTimings();syncPetTraits();update(true);save();
   if(storageIssue)toast(uiText('手势已应用，但未能保存。'));
  }
- preview.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')runHoverPreview();});
+ preview.addEventListener('pointerenter',e=>{
+  if(e.pointerType==='touch')return;
+  previewIntent.begin(e.screenX,e.screenY,performance.now());runHoverPreview();
+ });
+ preview.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'||preview.disabled||preview.dataset.preview!=='waiting')return;
+  if(previewIntent.observe(e,performance.now(),false,state.settings.petSteady).moved)runHoverPreview();
+ });
  preview.addEventListener('pointerleave',resetHoverPreview);
  preview.addEventListener('click',runHoverPreview);
  preview.addEventListener('blur',resetHoverPreview);
@@ -1921,7 +1952,9 @@ $('display-preview-slot').append(displayPreview());
    active.cancel();compactHandoff=null;
    if(arrived)islandSeam.arrive(petFocusQuiet());
   }
-  clockRevision=layout.clockRevision??null;
+  const nextClockRevision=layout.clockRevision??null;
+  if(clockRevision!==nextClockRevision){islandContact=0;contactSnapshot=null;islandSeam.clear();}
+  clockRevision=nextClockRevision;
   acceptDisplayInfo(layout.displayInfo,layout.scale);
   island.dataset.windowMode=layout.mode;
   if(Object.hasOwn(layout,'petTemporary')&&petTemporary!==Boolean(layout.petTemporary)){
@@ -3445,6 +3478,25 @@ $('quick-clipboard').onclick=async()=>{
  }catch{if(token===quickClipToken)$('quick-task-error').textContent=uiText('未能读取剪贴板，可直接粘贴');}
 };
 $('quick-task-date').onchange=()=>{quickDateOverride=$('quick-task-date').value||null;paintQuickTask();};
+const placeDialog=$('pet-place-dialog');
+let placeRequest=null,placeWasOpen=false;
+desktop?.onPetPlaceName?.(({id})=>{
+ if(!placeDialog.open)placeWasOpen=opened;
+ placeRequest=id;$('pet-place-input').value='';$('pet-place-status').textContent='';
+ openIsland(true,false);if(!placeDialog.open)placeDialog.showModal();$('pet-place-input').focus();
+});
+placeDialog.querySelector('form').addEventListener('submit',async event=>{
+ event.preventDefault();const id=placeRequest;
+ const saved=await desktop?.petQuietAction('save-place-name',{id,name:$('pet-place-input').value.trim()}).catch(()=>false);
+ if(id!==placeRequest)return;
+ if(saved){placeRequest=null;placeDialog.close();}
+ else $('pet-place-status').textContent=uiText('保存失败，请换一个名称后重试');
+});
+$('pet-place-cancel').onclick=()=>placeDialog.close();
+placeDialog.addEventListener('close',()=>{
+ if(placeRequest!==null)void desktop?.petQuietAction('save-place-name',{id:placeRequest,name:null});
+ placeRequest=null;if(!placeWasOpen)openIsland(false,false);scheduleHoverClose();
+});
 desktop?.onQuickTask?.(()=>openQuickTask(true));
 $('quick-task-dialog').oncancel=e=>{e.preventDefault();if(quickBatch)$('quick-task-back').click();else closeQuickTask();};
 $('quick-task-cancel').onclick=()=>closeQuickTask();
@@ -5039,7 +5091,7 @@ window.islandCore=Object.freeze({
    if(!(key==='petFocusQuiet'&&typeof value==='boolean')&&!(key==='petRecallTarget'&&PET_RECALL_TARGETS.includes(value)))return false;
    const before=state.settings[key];state.settings[key]=value;
    if(!save()){state.settings[key]=before;return false;}
-   update();return true;
+   syncPetTraits();update();return true;
  },
  navigationPreferences:()=>({pins:[...state.office.pins],navigationVersion:state.office.navigationVersion}),
  snapshot:()=>JSON.parse(JSON.stringify(state)),

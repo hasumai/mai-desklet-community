@@ -23,7 +23,7 @@
     <svg id="shell-vector" class="shell-vector" aria-hidden="true" preserveAspectRatio="none"><defs><path id="shell-outline"/><clipPath id="shell-shape-clip" clipPathUnits="objectBoundingBox"><use id="shell-normalized" href="#shell-outline"/></clipPath></defs><use class="shell-fill" href="#shell-outline"/></svg>
     <div class="island-ambient" aria-hidden="true"><div class="ambient-tint"></div><div class="magic-sigil"><img src="../assets/tarot-circle.svg" alt="" draggable="false"></div><div id="ambient-pulse"></div></div>
     <button class="compact" id="expand" aria-label="展开灵动岛" aria-expanded="false" data-i18n="aria-label">
-      <span class="compact-clock" id="compact-clock">00:00</span>
+      <time class="compact-clock" id="compact-clock">00:00</time><span class="clock-return-mark" aria-hidden="true"></span>
       <span class="sr-only" id="compact-status" data-i18n="text">准备专注</span>
     </button>
     <button id="island-character" type="button" aria-label="展开灵动岛" title="展开灵动岛" data-i18n="title aria-label"><span id="character-motion"><span id="character-look">
@@ -247,6 +247,10 @@
               <button type="button" data-hold-delay="480" aria-pressed="true" data-i18n="text">0.48 秒</button><button type="button" data-hold-delay="800" aria-pressed="false" data-i18n="text">0.8 秒</button><button type="button" data-hold-delay="1200" aria-pressed="false" data-i18n="text">1.2 秒</button>
             </div></div>
             <div class="pet-option-list">
+              <label data-i18n="text"><input type="checkbox" id="pet-steady">手稳容差</label>
+              <label data-i18n="text"><input type="checkbox" id="pet-click-hint">显示点击提示</label>
+              <label data-i18n="text"><input type="checkbox" id="pet-clock">显示收起时钟</label>
+              <button type="button" id="pet-side-learn" data-i18n="text">示范抚摸侧键</button><button type="button" id="pet-side-clear" hidden data-i18n="text">解除侧键</button>
               <label title="用手指长按史莱姆，保持接触即可移动" data-i18n="text title"><input type="checkbox" id="pet-long-press">长按抓取</label>
               <label title="用鼠标点一次拿起，再点一次放下；按 Esc 取消" data-i18n="text title"><input type="checkbox" id="pet-click-place">点取点放</label>
               <label title="快速甩动时沿最后的方向多投一小段。按 Shift 松手可精确放置，按 Alt 松手可停在原位。" data-i18n="text title"><input type="checkbox" id="pet-throw-assist">甩动辅助</label>
@@ -290,6 +294,11 @@
   <script type="module" src="task-relay.mjs"></script>
 <dialog id="task-trash-dialog" class="task-sheet reviewing" aria-labelledby="task-trash-title"><div class="task-sheet-form"><div class="quick-task-header"><strong id="task-trash-title" data-i18n="text">回收站</strong><form method="dialog"><button type="submit" aria-label="关闭" data-i18n="aria-label">×</button></form></div><div id="task-trash-list" class="recovery-list"></div><output id="task-trash-status" role="status"></output></div></dialog>
 <dialog id="page-destinations" aria-label="切换功能" data-i18n="aria-label"><header><strong data-i18n="text">切换功能</strong><span id="jump-related" role="group" aria-label="相关功能" data-i18n="aria-label"></span><span id="jump-recent" role="group" aria-label="最近使用" title="上次功能 · Alt+←" data-i18n="title aria-label"></span><button id="jump-cancel" type="button" aria-label="返回当前页面" title="返回当前页面" data-i18n="title aria-label">×</button></header><div class="jump-search-row"><input type="search" id="jump-filter" aria-label="查找功能" placeholder="查找功能" data-i18n="placeholder aria-label"><button type="button" id="jump-pair" title="配对常用页面" data-i18n="text title">配对</button><button type="button" id="jump-recover" hidden data-i18n="text">配置</button></div><nav aria-label="功能与页面" data-i18n="aria-label"></nav><output id="jump-preview" aria-live="polite"></output></dialog>
+<dialog class="task-sheet" id="pet-place-dialog" aria-labelledby="pet-place-label"><form method="dialog" class="task-sheet-form">
+  <label id="pet-place-label" for="pet-place-input" data-i18n="text">停靠点名称</label>
+  <input id="pet-place-input" required maxlength="48" autocomplete="off">
+  <div class="quick-task-footer"><output role="status" id="pet-place-status"></output><button type="button" id="pet-place-cancel" data-i18n="text">取消</button><button class="primary" type="submit" data-i18n="text">保存</button></div>
+</form></dialog>
 <dialog class="task-sheet" id="quick-task-dialog" aria-labelledby="quick-task-heading">
   <form class="task-sheet-form" id="quick-task-form">
     <div class="quick-task-header">

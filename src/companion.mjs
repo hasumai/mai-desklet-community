@@ -1,7 +1,8 @@
 import { uiText } from './locale.mjs';
+import { petRecallLabels } from './companion-timings.mjs';
 import {duetPlayer} from './joint-play-ui.mjs';
 import {companionKeyboard} from './companion-keyboard.mjs';
-import {createHoverIntent,pointerSamples,carrySamples,releasePoint} from './companion-intent.mjs';
+import {surfaceGesture,createHoverIntent,pointerSamples,carrySamples,releasePoint} from './companion-intent.mjs';
 import {attachFileDrop} from './companion-files.mjs';
 import {carryShape} from './companion-carry.mjs';
 import {eyeAxisCorrection,boundedGaze,eyeOffsets,eyePose} from './companion-eyes.mjs';
@@ -29,6 +30,7 @@ function orientGaze(angle,center){
  byId('gaze').style.transform=translate(boundedGaze(3*(dx*Math.cos(r)+dy*Math.sin(r)),3*(dy*Math.cos(r)-dx*Math.sin(r)),4.7,4.7));
 }
 const shape=carryShape(byId('skin'),byId('surface'),()=>motion.matches,orientGaze,sample=>api.command('drag-measured',sample));
+let lastFlank='';
 const framePlayer=createPoseFrames(value=>shape.edge(value,false),()=>performance.now(),
  fn=>requestAnimationFrame(fn),id=>cancelAnimationFrame(id));
 const director=createActionDirector(Math.random,performance.now()),audit=createPlaybackAudit();
@@ -71,7 +73,7 @@ function changePhase(kind){
  continuePatrol();
 }
 function paint(kind,duration=1100,{chainIn=false,chainOut=false,eyeOnly=false,side,watch,strokeSide,cutoverAt}={}){
- if(kind==='touch'&&performance.now()<socialRestUntil)return;
+ if((kind==='touch'||kind==='look')&&tired(performance.now()))return;
  clearTimeout(repeatTimer);
  closeAnimation();
  chainNext=chainOut;
@@ -109,7 +111,7 @@ function paint(kind,duration=1100,{chainIn=false,chainOut=false,eyeOnly=false,si
   return {offset:score.offsets[i],easing:score.easings[i],transform:translate(boundedGaze(x,y,3.4,2.75))};
  }),{duration}));
  for(const animation of animations)animation.startTime=now;
- framePlayer.play(eyeOnly?null:score,now,duration,chainOut);
+ framePlayer.play(eyeOnly?null:score,now,duration,chainOut,kind==='touch');
  audit.start(kind);auditPlaying=true;
  // A hidden or interrupted score must not receive credit for a pose that was never visible.
  auditTimer=setTimeout(()=>{
@@ -126,9 +128,33 @@ function paint(kind,duration=1100,{chainIn=false,chainOut=false,eyeOnly=false,si
  repeatTimer=setTimeout(continuePatrol,Math.max(0,ambientAt-received));
 }
 function clearHover(){clearTimeout(hoverTimer);hoverAnchor=null;}
-let gazeSettle,hoverOpening=false,hoverPointer=null;
-const intent=createHoverIntent();
-let strokeRest,strokeTime=0,lastBrushAt=null,leaveTimer,reading=false,lastLeave=-Infinity;
+let gazeSettle,greetingTimer,pointerApproached,hoverEntry,hoverOpening=false,hoverPointer=null;
+const intent=createHoverIntent(),gesture=surfaceGesture();
+let recentTouches=[],fatigueUntil=0,occludedUntil=0;
+function tired(now){return now<Math.max(fatigueUntil,socialRestUntil);}
+function noteTouch(now){
+ recentTouches=recentTouches.filter(t=>now-t<7000);recentTouches.push(now);
+ if(recentTouches.length>=7){
+  fatigueUntil=now+4200;recentTouches=[];button.dataset.tired='';
+  setTimeout(()=>{if(performance.now()>=fatigueUntil)delete button.dataset.tired;},4201);
+ }
+}
+function reactGesture(result,now){
+ if(tired(now))return;
+ clearTimeout(greetingTimer);clearHover();endStroke();clearTimeout(leaveTimer);clearTimeout(gestureReset);
+ gestureConsumed=true;director.attention(now);
+ const duration=Math.round(560+Math.max(0,1-result.speed)*330);
+ paint('touch',duration,{strokeSide:result.direction});
+ if(!motion.matches){
+  const frames=result.kind==='circle'?[{transform:'scale(1)'},{transform:'scale(.88,1.08)'},{transform:'scale(1)'}]:
+   [{transform:'translateX(0)'},{transform:'translateX('+result.direction*1.8+'px)'},{transform:'translateX(0)'}];
+  byId('social-shell').animate(frames,{duration,easing:'ease-in-out'});
+ }
+ api.command('stroke-done');noteTouch(now);
+ gestureReset=setTimeout(()=>{gestureConsumed=false;gesture.reset();intent.resetStroke();},duration);
+}
+let gestureConsumed=false,gestureReset;
+let strokeRest,strokeSpeed=.5,strokeTime=0,lastBrushAt=null,leaveTimer,reading=false,lastLeave=-Infinity;
 function clearCarryRest(){clearTimeout(gazeSettle);delete button.dataset.gazeRest;}
 let settleEyes=[];
 function stopEyeRelax(){for(const a of settleEyes)a.cancel();settleEyes=[];}
@@ -137,26 +163,27 @@ function endStroke(){
  if(relax){
   stopEyeRelax();
   ['left','right'].forEach((side,i)=>{
-   const a=byId('eye-'+side).animate([{scale:'1 .8'},{scale:'1 1'}],{duration:180,delay:i*48,easing:'ease-out',fill:'backwards'});
+   const a=byId('eye-'+side).animate([{scale:'1 .8'},{scale:'1 1'}],{duration:Math.round(150+90*(1-strokeSpeed)),delay:i*48,easing:'ease-out',fill:'backwards'});
    settleEyes.push(a);
   });
  }
- if(lastBrushAt!==null)api.command('stroke-done');
+ if(lastBrushAt!==null&&!tired(performance.now())){api.command('stroke-done');noteTouch(performance.now());}
  clearStroke();
 }
 function clearStroke(){
  clearTimeout(strokeRest);lastBrushAt=null;strokeTime=0;intent.resetStroke();
  delete button.dataset.stroking;button.style.removeProperty('--stroke-openness');
 }
-function brush(vector,now){
+function brush(vector,now,speed){
  const initial=lastBrushAt===null;
+ strokeSpeed=initial?Math.min(1,speed):.7*strokeSpeed+.3*Math.min(1,speed);
  const r=faceAngle*Math.PI/180;
  const x=vector[0]*Math.cos(r)+vector[1]*Math.sin(r);
  const y=vector[1]*Math.cos(r)-vector[0]*Math.sin(r);
- clearHover();director.attention(now);
+ clearTimeout(greetingTimer);clearHover();director.attention(now);
  if(initial){
   stopEyeRelax();button.style.removeProperty('--social-lean');
-  button.dataset.stroking='';paint('touch',700,{strokeSide:x});
+  button.dataset.stroking='';paint('touch',Math.round(560+330*(1-strokeSpeed)),{strokeSide:x});
  }else strokeTime+=Math.min(110,now-lastBrushAt);
  lastBrushAt=now;
  if(!motion.matches){
@@ -176,7 +203,7 @@ function open(ai,fromHover=false){
 let petHoverOpen=true,petHoverDelay=650,petHoldDelay=480;
 function dwell(e,moved=false){
  if(!petHoverOpen||badgeHovered)return;
- if(pressed||returning||suppressHover||menuHoverBlocked||performance.now()<socialRestUntil||e.buttons||e.pointerType==='touch')return;
+ if(pressed||returning||suppressHover||menuHoverBlocked||tired(performance.now())||e.buttons||e.pointerType==='touch')return;
  if(hoverAnchor&&!moved)return;
  clearHover();hoverAnchor={x:e.screenX,y:e.screenY};hoverTimer=setTimeout(()=>open(false,true),petHoverDelay);
 }
@@ -192,18 +219,23 @@ function cancelHoverOpen(){
 function lift(latch=false){
  if(!pressed||dragging)return;
  centerTracking();clearTimeout(longTimer);
- dragging=true;shape.lift();button.dataset.carried='';
+ dragging=true;lastFlank='';shape.lift();button.dataset.carried='';
  api.command('grab',{...pressed.offset,pointerType:pressed.type,point:pressed.point,shiftKey:shiftDown,latch});
  closeAnimation();
 }
 let pressSerial=0,cancelledClick=0,penNear=null,latched=false;
 let longTimer,tapTimer,pendingTap=null,shiftDown=false;
+let petSteady=false,petClickHint=true,petSideButton=0,petRecallTarget='assistant';
+function refreshClickHint(){
+ if(!petClickHint){button.title='';return;}
+ button.title=petClickPlace?uiText('主键点取，再点放下'):petRecallTarget==='assistant'?uiText('主键轻点问 AI'):uiText('主键轻点打开{0}',uiText(petRecallLabels[petRecallTarget]));
+}
 let petClickPlace=false,petLongPress=false,dragTolerance={x:4,y:4};
 const direct=kind=>kind==='touch'||kind==='pen';
 const penAux=e=>e.pointerType==='pen'&&(e.button===5||e.button===2||(e.buttons&34)!==0);
 function dragLimit(e){
  const contact=diameter=>Math.min(20,Math.max(10,(Number.isFinite(diameter)?diameter:1)*.45));
- const threshold=(system,width)=>Math.max(1+system,e.pointerType==='touch'?contact(width):e.pointerType==='pen'?6:5);
+ const threshold=(system,width)=>Math.max(1+system+(petSteady&&e.pointerType==='mouse'?5:0),e.pointerType==='touch'?contact(width):e.pointerType==='pen'?6:5);
  return {x:threshold(dragTolerance.x,e.width),y:threshold(dragTolerance.y,e.height)};
 }
 function penFeedback(p){
@@ -232,6 +264,7 @@ function setShift(next){
 }
 function setPlacementCue(event){
  const mark=event.altKey?'park':event.shiftKey?'precise':'';
+ if((mark==='park')!==(button.dataset.placement==='park'))api.command('park-modifier',mark==='park');
  if(mark)button.dataset.placement=mark;else delete button.dataset.placement;
 }
 function finishCarry(cancel,e={},point={x:e.screenX,y:e.screenY}){
@@ -249,7 +282,10 @@ function flushCarryInput(){
  clearCarryInput();
  if(!pressed||!dragging)return;
  const sample=pressed.samples.take();
- if(direct(pressed.type)||sample.turn.some(Boolean))api.command('pointer',{...sample,shiftKey:shiftDown});
+ const flank=shape.flank?.(),key=flank?.join('/')||'';
+ if(direct(pressed.type)||sample.turn.some(Boolean)||key!==lastFlank){
+  api.command('pointer',{...sample,shiftKey:shiftDown,...(flank?{flank}:{})});lastFlank=key;
+ }
 }
 function updateTravel(samples){
  for(const p of samples){
@@ -322,18 +358,21 @@ button.onpointerenter=e=>{
  if(keyboard.active)return;
  if(e.pointerType==='pen')penNear=e.pointerId;
  if(e.isPrimary===false||e.pointerType==='touch'||penAux(e)||e.buttons||returning||pressed||dragging||pendingTap||!hitsPaintedBody(e))return;
- const now=performance.now(),merged=now-lastLeave<=140;
- clearTimeout(leaveTimer);director.attention(now);
- hoverPointer=e.pointerId;reading=false;suppressHover=false;intent.begin(e.screenX,e.screenY,now);
- if(performance.now()<socialRestUntil||menuHoverBlocked)return;
- watchPointer(e);
- if(!merged)paint('look');
+ const now=performance.now();
+ clearTimeout(leaveTimer);clearTimeout(greetingTimer);
+ occludedUntil=0;hoverEntry={x:e.screenX,y:e.screenY,at:now};hoverPointer=e.pointerId;reading=false;suppressHover=false;intent.begin(e.screenX,e.screenY,now);
+ if(tired(now)||menuHoverBlocked||pointerApproached===false)return;
+ greetingTimer=setTimeout(()=>{
+  if(hoverPointer!==e.pointerId||pressed||reading||pointerApproached===false||tired(performance.now()))return;
+  director.attention(performance.now());watchPointer(e);paint('look');
+ },85);
  dwell(e);
 };
 button.onpointerleave=e=>{
  if(e.pointerType==='pen'&&penNear===e.pointerId&&pressed?.id!==e.pointerId)penNear=null;
  if(e.pointerId===hoverPointer||hoverPointer===null)menuHoverBlocked=false;
  if(e.pointerId!==hoverPointer)return;
+ clearTimeout(greetingTimer);gesture.reset();gestureConsumed=false;clearTimeout(gestureReset);
  hoverPointer=null;reading=false;lastLeave=performance.now();
  const stroking=lastBrushAt!==null;endStroke();
  clearHover();cancelHoverOpen();clearTimeout(leaveTimer);
@@ -362,6 +401,11 @@ button.onpointerdown=e=>{
   keyboard.pointer();
  }
  if(e.isPrimary===false||e.pointerType==='touch'&&penNear!==null)return;
+ if(petSideButton&&e.pointerType==='mouse'&&e.button===petSideButton&&!pressed&&!dragging&&!latched&&!returning){
+  e.preventDefault();clearHover();
+  if(hitsPaintedBody(e)&&!tired(performance.now())){paint('touch',580);api.command('stroke-done');noteTouch(performance.now());}
+  return;
+ }
  if(e.pointerType==='pen'){
   penNear=e.pointerId;
   if(pressed?.type==='touch')release({pointerId:pressed.id},true);
@@ -412,12 +456,28 @@ button.onpointermove=e=>{
   return;
  }
  if(latched||pendingTap||e.pointerId!==hoverPointer)return;
+ const hoverMotion=e.movementX||e.movementY||e.screenX!==hoverEntry?.x||e.screenY!==hoverEntry?.y;
  if(e.buttons||e.pointerType==='touch'){clearHover();return;}
- if(reading||menuHoverBlocked||performance.now()<socialRestUntil)return;
- if(!hitsPaintedBody(e)){clearStroke();clearHover();centerTracking();return;}
+ if(reading||menuHoverBlocked||tired(performance.now()))return;
  const now=performance.now();
- const {moved,vector}=intent.observe(e,now,lastBrushAt!==null);
- if(vector){brush(vector,now);return;}
+ if(pointerApproached===false&&!hoverAnchor&&!hoverMotion)return;
+ if(pointerSamples(e).some(p=>Number.isFinite(p.clientX)&&!hitsPaintedBody(p))){
+  gesture.reset();clearStroke();clearHover();intent.begin(e.screenX,e.screenY,now);
+  if(!occludedUntil){occludedUntil=now+130;clearTimeout(leaveTimer);leaveTimer=setTimeout(centerTracking,130);}
+  return;
+ }
+ if(occludedUntil){
+  if(now<occludedUntil)return;
+  clearTimeout(leaveTimer);occludedUntil=0;
+ }
+ if(gestureConsumed)return;
+ const size=button.clientWidth||44;
+ for(const sample of pointerSamples(e)){
+  const gest=gesture.feed(sample.screenX,sample.screenY,now-Math.max(0,(e.timeStamp-sample.timeStamp)||0),size);
+  if(gest){reactGesture(gest,now);return;}
+ }
+ const {moved,vector,speed}=intent.observe(e,now,lastBrushAt!==null,petSteady);
+ if(vector){brush(vector,now,speed);return;}
  if(lastBrushAt!==null)return;
  watchPointer(e);
  if(activeKind==='touch'&&now<activeUntil)return;
@@ -463,6 +523,7 @@ document.addEventListener('keydown',e=>{
  if(canUndo)api.command('undo');
 });
 document.addEventListener('keyup',e=>{if(keyboard.keyup(e))return;if(e.key==='Shift')setShift(false);if(dragging)setPlacementCue(e);});
+button.onauxclick=e=>{if(petSideButton&&e.button===petSideButton)e.preventDefault();};
 button.onclick=e=>{
  // Physical clicks already completed in pointerup. Keyboard and assistive
  // activation have no physical pointer and may arrive without a down event.
@@ -524,15 +585,19 @@ api.onPose(p=>{
   skin.style.transform=weight&&!motion.matches?'scale('+ (1+weight*.13)+','+(1-weight*.045)+')':'';
   return;
  }
+ if(typeof p.pointerApproached==='boolean'){
+  pointerApproached=p.pointerApproached;
+  if(!pointerApproached&&hoverPointer!==null&&performance.now()<(hoverEntry?.at??0)+85){clearTimeout(greetingTimer);clearHover();}
+ }
  if(p.viewBox)byId('skin').ownerSVGElement.setAttribute('viewBox',p.viewBox);
  if(p.kind==='keyboard-focus'){cancelHoverOpen();keyboard.focus(true);return;}
  if(p.kind==='keyboard-position'){keyboard.position(p);return;}
  if(p.kind==='keyboard-end'){keyboard.reset();return;}
- if(p.kind==='depart')keyboard.reset();
+ if(p.kind==='depart'){keyboard.reset();clearTimeout(greetingTimer);gesture.reset();}
  if(p.kind==='menu-closed'){menuHoverBlocked=hoverPointer!==null;clearHover();cancelHoverOpen();return;}
  if(Number.isFinite(p.socialRest)){
   socialRestUntil=performance.now()+p.socialRest;
-  if(p.socialRest){clearHover();cancelHoverOpen();clearStroke();centerTracking();}
+  if(p.socialRest){clearHover();cancelHoverOpen();clearStroke();gesture.reset();centerTracking();}
  }
  if(p.kind==='cancel-input'){interruptPointer();return;}
  if(p.kind==='undo-start'){framePlayer.reset();shape.undo?.();return;}
@@ -558,6 +623,11 @@ api.onPose(p=>{
  if(Number.isInteger(p.petHoldDelay))petHoldDelay=p.petHoldDelay;
  if(typeof p.petLongPress==='boolean')petLongPress=p.petLongPress;
  if(typeof p.petClickPlace==='boolean')petClickPlace=p.petClickPlace;
+ if(typeof p.petSteady==='boolean')petSteady=p.petSteady;
+ if(Object.hasOwn(petRecallLabels,p.petRecallTarget))petRecallTarget=p.petRecallTarget;
+ if(typeof p.petClickHint==='boolean')petClickHint=p.petClickHint;
+ if([0,3,4].includes(p.petSideButton))petSideButton=p.petSideButton;
+ if(p.kind==='traits'||p.kind==='depart')refreshClickHint();
  if(Number.isFinite(p.dragTolerance?.x)&&Number.isFinite(p.dragTolerance?.y))dragTolerance=p.dragTolerance;
  const root=document.documentElement;
  if(Number.isFinite(p.angle))lastAngle=p.angle;

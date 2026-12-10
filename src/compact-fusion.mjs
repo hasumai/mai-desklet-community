@@ -85,9 +85,11 @@ export function createIslandSeam(island,reduced){
   if(Math.abs(target-energy)+Math.abs(aim-side)<.009){frame=0;energy=target;side=aim;paint();return;}
   paint();frame=win.requestAnimationFrame(tick);
  }
- function contact(amount,quiet=false){
+ function contact(amount,quiet=false,band=32,arc){
+  const located=Array.isArray(arc)&&arc.length===2&&arc.every(n=>Number.isFinite(n)&&n>=0&&n<=1);
+  gradient.setAttribute('r',String(.28+.36*Math.min(1,Math.max(0,band)/48)));
   clearTimeout(timer);target=Math.min(1,Math.abs(amount)/16)*(quiet?.38:.78);
-  if(amount)aim=amount<0?.04:.96;
+  if(amount){aim=located?arc[0]:amount<0?.04:.96;gradient.setAttribute('cy',located?arc[1]:.6);}
   if(reduced()){win.cancelAnimationFrame(frame);frame=0;energy=target;side=aim;paint();}
   else if(!frame&&(energy!==target||side!==aim)){last=win.performance.now();frame=win.requestAnimationFrame(tick);}
  }
@@ -133,7 +135,7 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
  const color='color-mix(in srgb,var(--accent) 48%,var(--palette-fff))';
  make('stop',grad,{offset:0,'stop-color':color});
  make('stop',grad,{offset:1,'stop-color':color,'stop-opacity':0});
- const seam=make('use',stage,{href:'#active-compact-fusion-skin',fill:'none',stroke:'url(#fusion-edge-tint)','stroke-width':1.4});
+ const seam=make('path',stage,{class:'fusion-seam',fill:'none',stroke:'url(#fusion-edge-tint)','stroke-width':1.4});
  skin.setAttribute('class','fusion-material');
  const glint=make('path',stage,{d:fusion.shape.glint||'',fill:'none',stroke:'var(--palette-fff)','stroke-width':1.8,'stroke-linecap':'round'});
  const eyes=make('g',stage,{class:'fusion-eyes'});
@@ -194,10 +196,14 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
   const farScale=1-(bridge?.take||0);
   const overflow=dropped?Math.max(0,bodyWidth*p.sx-p.width*.72):0;
   const spreadLoad=Math.min(depth*.18,overflow*.16)*pulse(t,.08,.83);
-  const shoulderMark=(entry==='top'||entry==='bottom'?side*.2:side*.35)*p.width+cue.spread;
+  const entryX=fusion.entryPoint?.[0];
+  const shoulderMark=(Number.isFinite(entryX)?clamp(entryX)-.5:entry==='left'?-.35:entry==='right'?.35:side*.2)*p.width+cue.spread;
+  if(Number.isFinite(fusion.entryPoint?.[1]))grad.setAttribute('cy',depth*clamp(fusion.entryPoint[1]));
   grad.setAttribute('cx',shoulderMark);
-  seam.style.opacity=cue.seam*.72;
-  stage.setAttribute('transform','translate('+win.innerWidth/2+' 0) scale('+scale+')');
+  seam.style.opacity='calc('+cue.seam+' * var(--seam-strength,.72))';
+  svg.style.setProperty('--shadow-depth',String(1.4+1.7*(1-p.birth))+'px');
+  const center=Number.isFinite(fusion.center)&&Math.abs(fusion.center-win.innerWidth/2)<=1?fusion.center:win.innerWidth/2;
+  stage.setAttribute('transform','translate('+center+' 0) scale('+scale+')');
   // A rounded join develops after the sampled release pose.
   const join=dropped?.08+(1+5.8*p.birth)*ease(t,0,.18):1+5.8*p.birth;
   const core=petField.core;
@@ -218,7 +224,7 @@ export function playCompactFusion(island,away,fusion,done,{quiet=false,startPhas
     return Math.max(-y,material);
    };
   },[{x:0,y:depth/2},{x:coreX,y:Math.max(.01,dy+core.y*p.sy)}]);
-  skin.setAttribute('d',path);
+  skin.setAttribute('d',path);seam.setAttribute('d',path);
   glint.setAttribute('transform','translate('+(p.footX+p.shear*.52)+' '+dy+') scale('+unit*p.sx+' '+unit*p.sy+') translate(-32 0)');
   glint.style.opacity=.17*ease(p.birth,.45,.96);
   eyes.setAttribute('transform','translate('+p.eyeX+' '+p.eyeY+') rotate('+angle+') scale('+p.eyeScale+' '+p.eyeHeight*p.eyeSquash+')');

@@ -58,6 +58,19 @@ function overClock(rect,cursor,body,contact=0){
  if(cursor.x>=x&&cursor.x<=x+width&&cursor.y>=y&&cursor.y<=y+height)return false;
  return inside(body.x+body.size/2,body.y+body.size/2);
 }
+// Distance to the painted edge in DIP, including the horns outside the clock box.
+function clockEdgeDistance(rect,cursor){
+ if(!rect)return Infinity;
+ const skin=rect.skin||compactClockSkin(0),points=skin.points;
+ let best=Infinity;
+ for(let i=0,j=points.length-1;i<points.length;j=i++){
+  const a=points[j],b=points[i],ax=rect.x+a.x*rect.width/skin.width,ay=rect.y+a.y*rect.height/skin.height;
+  const dx=(b.x-a.x)*rect.width/skin.width,dy=(b.y-a.y)*rect.height/skin.height;
+  const t=Math.max(0,Math.min(1,((cursor.x-ax)*dx+(cursor.y-ay)*dy)/(dx*dx+dy*dy||1)));
+  best=Math.min(best,(cursor.x-ax-t*dx)**2+(cursor.y-ay-t*dy)**2);
+ }
+ return Math.sqrt(best);
+}
 // Find the first outside-to-inside crossing. The screen-space normal distinguishes
 // a deliberate insertion from a shallow brush even on a curved shoulder.
 function clockEntry(rect,from,to,contact=0){
@@ -111,4 +124,4 @@ function clockDropLayout(){
  }
  return {layout,report,target};
 }
-module.exports={inArea,rebase,placement,project,finitePoint,overClock,clockDropLayout,clockEntry};
+module.exports={inArea,rebase,placement,project,finitePoint,overClock,clockDropLayout,clockEntry,clockEdgeDistance};

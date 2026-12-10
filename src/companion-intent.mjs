@@ -11,6 +11,36 @@ export function pointerSamples(event){
  return samples;
 }
 
+// Distances are measured in viewport pixels relative to the visible body size.
+export function surfaceGesture(){
+ let trail=[],spent=false;
+ function reset(){trail=[];spent=false;}
+ function feed(x,y,t,size){
+  if(trail.length&&(t-trail.at(-1).t>300||t-trail[0].t>2400))reset();
+  if(spent)return null;
+  const last=trail.at(-1);
+  if(last&&Math.hypot(x-last.x,y-last.y)<size*.025)return null;
+  trail.push({x,y,t});if(trail.length>180){reset();return null;}
+  if(trail.length<3)return null;
+  const first=trail[0],age=t-first.t;
+  const dx=x-first.x,dy=y-first.y,net=Math.hypot(dx,dy);
+  let length=0,turn=0,absoluteTurn=0;
+  for(let i=1;i<trail.length;i++){
+   const a=trail[i-1],b=trail[i],vx=b.x-a.x,vy=b.y-a.y;
+   length+=Math.hypot(vx,vy);
+   if(i<2)continue;
+   const u=trail[i-2],ux=a.x-u.x,uy=a.y-u.y;
+   const angle=Math.atan2(ux*vy-uy*vx,ux*vx+uy*vy);
+   turn+=angle;absoluteTurn+=Math.abs(angle);
+  }
+  if(age<80)return null;
+  const circle=net<size*.15&&length>size*.95&&Math.abs(turn)>Math.PI*1.68&&Math.abs(turn)>absoluteTurn*.78;
+  const comb=net>size*.54&&net>length*.95&&Math.abs(turn)<.7;
+  if(!circle&&!comb)return null;
+  spent=true;return {kind:circle?'circle':'comb',direction:Math.sign(circle?turn:dx)||1,speed:length/Math.max(1,age)};
+ }
+ return {feed,reset};
+}
 export function createHoverIntent(){
  let anchor,previous,recent=[],travel=0;
  let start,axis,tip,sign=1,turns=0,strokeSince=0,lastSample=0;
@@ -20,18 +50,18 @@ export function createHoverIntent(){
  }
  function reanchor(p){anchor=previous=p;recent=[p];travel=0;}
  function begin(x,y,t){const p={x,y,t};reanchor(p);resetStroke(p);}
- function movesAnchor(p){
+ function movesAnchor(p,steady){
   if(!anchor){reanchor(p);return true;}
   travel+=distance(previous,p);previous=p;
   recent.push(p);
   while(recent.length>2&&(recent[1].t<p.t-160||recent.length>96))recent.shift();
   const radial=distance(p,anchor);
-  if(radial<3.5)return false;
+  if(radial<(steady?7:3.5))return false;
   // A jittering hand travels back and forth. Deliberate transit keeps its sign over
   // several samples; a slow one can still accumulate enough net displacement.
   const net=distance(p,recent[0]),dt=p.t-recent[0].t;
   const directed=radial>=travel*.82 && recent.length>=3;
-  if(radial<=6.5 && !(directed&&((dt>=45&&net/dt>.018)||p.t-anchor.t>320)))return false;
+  if(radial<=(steady?11:6.5) && !(directed&&((dt>=45&&net/dt>.018)||p.t-anchor.t>320)))return false;
   reanchor(p);return true;
  }
  function stroke(p,active){
@@ -50,17 +80,18 @@ export function createHoverIntent(){
   }
   return active||turns>=2?[axis[0]*sign,axis[1]*sign]:null;
  }
- function observe(event,now,active=false){
-  let moved=false,vector=null;
+ function observe(event,now,active=false,steady=false){
+  let moved=false,vector=null,length=0,elapsed=0;
   for(const sample of pointerSamples(event)){
    const age=Number.isFinite(event.timeStamp-sample.timeStamp)?Math.max(0,event.timeStamp-sample.timeStamp):0;
    const p={x:sample.screenX,y:sample.screenY,t:Math.max(0,now-age)};
    if(previous&&p.x===previous.x&&p.y===previous.y)continue;
-   if(movesAnchor(p))moved=true;
+   if(previous){length+=distance(p,previous);elapsed+=Math.max(0,p.t-previous.t);}
+   if(movesAnchor(p,steady))moved=true;
    const next=stroke(p,active||Boolean(vector));
    if(next)vector=next;
   }
-  return {moved,vector};
+  return {moved,vector,speed:length/Math.max(1,elapsed)};
  }
  return {begin,observe,resetStroke:()=>resetStroke(previous)};
 }

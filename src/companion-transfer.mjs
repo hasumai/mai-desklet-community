@@ -3,7 +3,8 @@ import {petTimings,petRecallLabels} from './companion-timings.mjs';
 
 const edges = ['top','right','bottom','left'];
 const sides = {top:'上',right:'右',bottom:'下',left:'左'};
-const labels = {petRecallTarget:uiText('点击史莱姆打开'),petFocusQuiet:uiText('专注时保持安静'),mode:uiText('显示模式'),edges:uiText('本机巡视边'),workOnly:uiText('仅在工作时段巡视'),returnOnFold:uiText('收起后回到史莱姆'),petLongPress:uiText('长按操作'),petClickPlace:uiText('点击放置'),petThrowAssist:uiText('抛掷辅助'),petHoverOpen:uiText('悬停展开'),petHoverDelay:uiText('悬停等待'),petHoldDelay:uiText('长按等待')};
+const newOptions=['petClock','petSteady','petClickHint','petSideButton'];
+const labels = {petClock:uiText('显示收起时钟'),petSteady:uiText('手稳容差'),petClickHint:uiText('显示点击提示'),petSideButton:uiText('示范抚摸侧键'),petRecallTarget:uiText('点击史莱姆打开'),petFocusQuiet:uiText('专注时保持安静'),mode:uiText('显示模式'),edges:uiText('本机巡视边'),workOnly:uiText('仅在工作时段巡视'),returnOnFold:uiText('收起后回到史莱姆'),petLongPress:uiText('长按操作'),petClickPlace:uiText('点击放置'),petThrowAssist:uiText('抛掷辅助'),petHoverOpen:uiText('悬停展开'),petHoverDelay:uiText('悬停等待'),petHoldDelay:uiText('长按等待')};
 const gestureDefaults = {petFocusQuiet:true,petRecallTarget:'assistant',petLongPress:false,petClickPlace:false,petThrowAssist:false,...petTimings()};
 const defaults = {mode:'top',edges,workOnly:false,returnOnFold:false,...gestureDefaults};
 
@@ -25,13 +26,15 @@ export function decodePetPreferences(text) {
   if(!p||!['top','stroll'].includes(p.mode)||!Array.isArray(p.edges)||!p.edges.length||p.edges.length>4||
      new Set(p.edges).size!==p.edges.length||p.edges.some(e=>!edges.includes(e)))invalid();
   for(const key of Object.keys(defaults)) {
-    if(data.version===1&&key==='petFocusQuiet')continue;
+    if((data.version===1&&key==='petFocusQuiet')||(newOptions.includes(key)&&!Object.hasOwn(p,key)))continue;
     if(typeof defaults[key]==='boolean'&&typeof p[key]!=='boolean')invalid();
   }
   const timing=petTimings(p);
   if(timing.petHoverDelay!==p.petHoverDelay||timing.petHoldDelay!==p.petHoldDelay)invalid();
   if(data.version===2&&!Object.hasOwn(petRecallLabels,p.petRecallTarget))invalid();
+  if(Object.hasOwn(p,'petSideButton')&&![0,3,4].includes(p.petSideButton))invalid();
   const result=petPreferences(p,p);
+  for(const key of newOptions)if(!Object.hasOwn(p,key))delete result[key];
   if(data.version===1){delete result.petRecallTarget;delete result.petFocusQuiet;}
   return result;
 }
@@ -40,6 +43,7 @@ export function petChanges(before,after) {
 }
 function describe(key,v) {
   if(key==='mode')return v==='top'?'顶部时钟':'史莱姆巡视';
+  if(key==='petSideButton')return v?uiText('已绑定侧键')+' '+(v+1):uiText('关');
   if(key==='petRecallTarget')return petRecallLabels[v];
   if(key==='edges')return v.map(e=>sides[e]).join('、');
   if(typeof v==='boolean')return v?'开':'关';

@@ -2,6 +2,8 @@ export const petRecallLabels=Object.freeze({assistant:'问一问',focus:'当前�
 export function petTimings(settings={}){
  const delay=settings.petHoverDelay;
  return {
+  petSteady:settings.petSteady===true,petClickHint:settings.petClickHint!==false,
+  petClock:settings.petClock!==false,petSideButton:[3,4].includes(settings.petSideButton)?settings.petSideButton:0,
   petHoverOpen:settings.petHoverOpen!==false,
   petHoverDelay:Number.isInteger(delay)&&delay>=350&&delay<=1500&&delay%50===0?delay:650,
   petHoldDelay:[480,800,1200].includes(settings.petHoldDelay)?settings.petHoldDelay:480

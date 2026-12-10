@@ -24,7 +24,7 @@ let dashboard = false, dashboardResizeTimer;
 let alarmActive = false;
 const blockedSessionReasons = new Set();
 const {createPresence,canPeek}=require('./companion-presence.cjs');
-let quietDockEdge=null,petSpace,spaceTimer,presence,onCurrentDesktop=true,pausePeek=false;
+let landingPreview,quietDockEdge=null,petSpace,spaceTimer,presence,onCurrentDesktop=true,pausePeek=false;
 const schedulePeek=require('./companion-presence.cjs').peekSchedule(()=>performance.now());
 function mayPeek(){
  return !petSpace?.state().quiet&&!petSpace?.state().hidden&&!petTraits?.focusQuiet&&!companion?.duetQuiet&&!pausePeek&&onCurrentDesktop&&!blockedSessionReasons.size&&schedulePeek.ready(powerMonitor?.getSystemIdleState?.(300));
@@ -311,20 +311,22 @@ if (hasLock) {
     });
     if(app.commandLine?.hasSwitch('pet-diagnostics'))petTrace=require('./companion-trace.cjs').openCompanionTrace(app.getPath('userData'));
     petSpace=require('./companion-space.cjs').createSpace({directory:app.getPath('userData'),displayList:topology.displays,selectedDisplay:targetDisplay,
+      translate:menuText,requestPlaceName:id=>openEntry('island:pet-place-name',{id}),
       selectDisplay:id=>{topology.useForDrag(id);placeWindow();},redraw:()=>companion?.spaceChanged?.(),
       sample:async()=>{const value=await presence.sample();return value.window&&screen.screenToDipRect?{...value,window:screen.screenToDipRect(null,value.window)}:value;},
       selectRegion:bounds=>require('./companion-region.cjs').selectRegion(BrowserWindow,bounds)});
     spaceTimer=setInterval(()=>{if(strollEnabled&&onCurrentDesktop&&win.isVisible()&&!pictures?.captureJob)petSpace.refresh().catch(()=>{});},1200);spaceTimer.unref?.();
-    ipcMain.handle('island:pet-space',(event,action,value)=>trusted(event)&&['privacy','avoid-active','remove-active','wake','clear-apps'].includes(action)?petSpace.action(action,value):false);
-    companion=require('./companion.cjs').createCompanion({space:petSpace,menuText,onQuietDock:(edge,returning)=>{quietDockEdge=edge;if(returning)sendOwner('island:pet-seat-return',edge);placeWindow();},onPetWindowLost:()=>relayLife?.interrupt('closed'),trace:petTrace,BrowserWindow,owner:win,ipcMain,screen,getDisplays:topology.displays,targetDisplay,selectDragDisplay:topology.useForDrag,area:()=>targetDisplay()?.workArea,scale:()=>appearance.scale,pinned:()=>pinned,
+    ipcMain.handle('island:pet-space',(event,action,value)=>trusted(event)&&['privacy','avoid-active','remove-active','wake','clear-apps','save-place-name'].includes(action)?petSpace.action(action,value):false);
+    landingPreview=require('./companion-preview.cjs').placementPreview(BrowserWindow,win,()=>pinned);
+    companion=require('./companion.cjs').createCompanion({previewLanding:pose=>landingPreview.update(pose),space:petSpace,menuText,onQuietDock:(edge,returning)=>{quietDockEdge=edge;if(returning)sendOwner('island:pet-seat-return',edge);placeWindow();},onPetWindowLost:()=>relayLife?.interrupt('closed'),trace:petTrace,BrowserWindow,owner:win,ipcMain,screen,getDisplays:topology.displays,targetDisplay,selectDragDisplay:topology.useForDrag,area:()=>targetDisplay()?.workArea,scale:()=>appearance.scale,pinned:()=>pinned,
       patrolEdges:()=>petState.edges, patrolAllowed:()=>Boolean(petState.temporary)||!petState.workOnly||workingNow,
       positionWatched:()=>watchingPosition, onPosition:sendPosition,onInteraction:kind=>sendOwner('island:pet-interaction',kind),
       duetAvailable:()=>!alarmActive&&!blockedSessionReasons.size&&!quitting&&win.isVisible()&&onCurrentDesktop&&!pictures?.captureJob,
       onFileHover:active=>sendOwner('island:pet-file-hover',active),
       clockTarget:()=>clockDrop.target(win.getBounds()),onCarryState:state=>sendOwner('island:pet-carry-state',state),
-      onIslandContact:value=>{
+      onIslandContact:(value,{revision,token,band,arc})=>{
         const {contact,path,center}=compactClockSkin(value);
-        sendOwner('island:pet-contact',{contact,path,center});
+        sendOwner('island:pet-contact',{contact,path,center,revision,token,band,arc,generation:ownerGeneration});
       },
       allowed:keyboard=>Boolean(targetDisplay())&&onCurrentDesktop&&strollEnabled&&!fileShelf?.dragging&&!pictures?.captureJob&&!blockedSessionReasons.size&&!quitting&&(keyboard||(!expanded&&!dashboard))&&!alarmActive&&!compactDrop&&win.isVisible(),
       setAway:(away,token,pose)=>{
@@ -353,7 +355,8 @@ if (hasLock) {
             compactFusion={token,width,scale,display:display.id,height:Math.ceil(extent.bottom*scale)};
             const sampled=pose.fromDrop&&pose.clockSurface?.skin?pose.clockSurface:null;
             const boundary=sampled?sampled.skin.points.map(p=>({x:p.x*132,y:p.y*56})):compactClockSkin(pose.shape.shoulderContact).points;
-            fusion={offset,size:pose.size,shape:pose.shape,clockBoundary:boundary,clockWidth:sampled?sampled.width/scale:undefined,scale,...(pose.fromDrop?{dropY,entry:pose.entry,speed:pose.speed}:{})};
+            fusion={offset,size:pose.size,shape:pose.shape,clockBoundary:boundary,clockWidth:sampled?sampled.width/scale:undefined,
+             center:area.x+area.width/2-Math.round(area.x+(area.width-Math.min(width,area.width))/2),scale,...(pose.fromDrop?{dropY,entry:pose.entry,entryPoint:pose.entryPoint,speed:pose.speed}:{})};
             const timing=fusionTiming(performance.timeOrigin+performance.now(),away,pose.speed,pose.sourceHz,display.displayFrequency,previousTiming);
             compactFusion.timing=fusion.timing=timing;
             fusionTimer=setTimeout(()=>{if(compactFusion?.token===token){clearCompactFusion();placeWindow();}},950);
@@ -439,7 +442,8 @@ if (hasLock) {
     });
     ipcMain.on('island:pet-traits',(event,p)=>{
       if(!trusted(event)||!p||![p.affinity,p.growth].every(v=>Number.isFinite(v)&&v>=0&&v<=1)||!['classic','paper','graphite'].includes(p.theme))return;
-      petTraits={focusQuiet:p.focusQuiet===true,affinity:p.affinity,growth:p.growth,theme:p.theme,petLongPress:p.petLongPress===true,petClickPlace:p.petClickPlace===true,petThrowAssist:p.petThrowAssist===true,...require('../src/companion-timings.mjs').petTimings(p)};
+      const {petRecallLabels}=require('../src/companion-timings.mjs');
+      petTraits={petRecallTarget:Object.hasOwn(petRecallLabels,p.petRecallTarget)?p.petRecallTarget:'assistant',focusQuiet:p.focusQuiet===true,affinity:p.affinity,growth:p.growth,theme:p.theme,petLongPress:p.petLongPress===true,petClickPlace:p.petClickPlace===true,petThrowAssist:p.petThrowAssist===true,...require('../src/companion-timings.mjs').petTimings(p)};
       companion.traits({...petTraits,dragTolerance});
     });
     win.on('hide',()=>{presence.setEnabled?.(false);companion.sync();});win.on('show',()=>{presence.setEnabled?.(strollEnabled);companion.sync();});
@@ -628,7 +632,7 @@ if (hasLock) {
       note.show();
     });
   });
-  app.on('before-quit', () => { quitting = true; maintenance?.close(); clearInterval(spaceTimer);gestureGate?.cancel();petPreferences?.close(); presence?.close();clearTimeout(displayTimer);companion?.close();petTrace?.finish(); avoidance?.close(); assistantShortcut?.close(); clearTimeout(dashboardResizeTimer); quota?.disconnect(); removeQuotaIpc?.(); removeUsageIpc?.(); usage?.close(); pictures?.close(); fileShelf?.close(); office?.close(); weather?.close(); });
+  app.on('before-quit', () => { quitting = true;if(win&&!win.isDestroyed())win.hide();landingPreview?.close();maintenance?.close(); clearInterval(spaceTimer);gestureGate?.cancel();petPreferences?.close(); presence?.close();clearTimeout(displayTimer);companion?.close();petTrace?.finish(); avoidance?.close(); assistantShortcut?.close(); clearTimeout(dashboardResizeTimer); quota?.disconnect(); removeQuotaIpc?.(); removeUsageIpc?.(); usage?.close(); pictures?.close(); fileShelf?.close(); office?.close(); weather?.close(); });
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('window-all-closed', () => { if (quitting) app.quit(); });
 }

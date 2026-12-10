@@ -2,7 +2,7 @@
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {routePoint,carryTarget}=require('./companion-route.cjs');
-const {inArea,rebase,placement,project,finitePoint,overClock,clockEntry}=require('./companion-placement.cjs');
+const {inArea,rebase,placement,project,finitePoint,overClock,clockEntry,clockEdgeDistance}=require('./companion-placement.cjs');
 const {companionHitRegion,inputMode,bodyFrame}=require('./companion-hit.cjs');
 const {displayMap,crossSeam,inBounds}=require('./companion-seam.cjs');
 const {taskbarEdges,hotEdges}=require('./companion-taskbar.cjs');
@@ -17,7 +17,7 @@ const {beginPeel,samplePeel,peelPadding}=require('../src/companion-peel.mjs');
 const {actions:duetActions,createDuet}=require('../src/joint-play.mjs');
 const {createDragMeasure}=require('./drag-measure.cjs');
 const {createFeedback,feedbackItems,favoriteMenu}=require('./companion-feedback.cjs');
-function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost=()=>{},BrowserWindow,owner,ipcMain,screen,area,scale,allowed,pinned,summon,setAway,getDisplays,targetDisplay,selectDragDisplay,recoveryChanged=()=>{},keyboardEnded=()=>{},keyboardCanFocus=()=>true,patrolAllowed=()=>true,patrolEdges=()=>null,positionWatched=()=>false,onPosition=()=>{},onInteraction=()=>{},duetAvailable=()=>true,onIslandContact=()=>{},onFileHover=()=>{},clockTarget=()=>null,onCarryState=()=>{},trace=null,clock=()=>performance.now()}){
+function createCompanion({space,previewLanding=()=>{},menuText=s=>s,onQuietDock=()=>{},onPetWindowLost=()=>{},BrowserWindow,owner,ipcMain,screen,area,scale,allowed,pinned,summon,setAway,getDisplays,targetDisplay,selectDragDisplay,recoveryChanged=()=>{},keyboardEnded=()=>{},keyboardCanFocus=()=>true,patrolAllowed=()=>true,patrolEdges=()=>null,positionWatched=()=>false,onPosition=()=>{},onInteraction=()=>{},duetAvailable=()=>true,onIslandContact=()=>{},onFileHover=()=>{},clockTarget=()=>null,onCarryState=()=>{},trace=null,clock=()=>performance.now()}){
  let pet,loaded=false,visible=false,requested=false,distance=null,frame,tick=0,dwell=0,near=false,last,phase='',reduced=false,returning=false,traits={};
  const file=path.join(__dirname,'../src/companion.html'),url=pathToFileURL(file).href;
  let expression=null,previousArea=null,quietDock=null,quietReturnTimer;
@@ -138,7 +138,7 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
    items.splice(1,0,{label:'工作接力',submenu:[['menu','打开工作接力'],['mark','标记会议时间点'],['marks','会后补写'],['pause','暂停并留标记'],['resume-marker','取回工作'],['review','按日回顾']].map(([action,label])=>({label,click:()=>route(action)}))});
   }
   if(parent&&duet.quiet)items.push({label:'岛的停靠边',submenu:Object.entries({top:'顶边',right:'右边',bottom:'底边',left:'左边'}).map(([edge,label])=>({label,type:'radio',checked:quietDock===edge,click:()=>{quietDock=edge;onQuietDock(edge,false);}}))});
-  if(space&&parent&&last)items.push(...space.menu(area(),last.size,distance,at=>{distance=at;dwell=clock()+900;tick=clock();}));
+  if(space&&parent&&last)items.push(...space.menu(area(),last.size,distance,(at,stay)=>{if(stay){parked=true;restoreScreenAt=0;const a=area();alignArea(a,sizeFor(a));}distance=at;dwell=clock()+900;tick=clock();}));
   if(parent)for(const [source,label] of parcelHints)items.unshift({label:meeting.shown||((meeting.hidePreview||meeting.presentation||meeting.guest)?'工作接力':label),click:()=>{if(parent===pet&&menuHandoff===handoff)openParcel(source);}});
   items.push({type:'separator'},...dragMeasure.items(electron.clipboard));
   if(parent){
@@ -274,7 +274,7 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
    distance=rebase(distance,previousArea,a);
    if(last&&landing&&!grip){
     const point=inArea(last,a,size);fit(point.x,point.y,size);last={...last,...point,size};
-    const now=clock(),remaining=landing.travelMs-(now-landing.at);
+    const now=clock(),remaining=landing.travelMs-(now-landing.at);landing.stableAt=now+120;
     if(remaining>0){
      landing.x=point.x;landing.y=point.y;landing.at=now;landing.travelMs=remaining;
     }
@@ -381,14 +381,18 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
  let carryState='idle';
  function setCarryState(next){
   if(next===carryState)return;
-  carryState=next;onCarryState(next);
+  carryState=next;if(next!=='drag')previewLanding(null);onCarryState(next);
  }
- let lastContact=0;
- function contact(value){
-  if(value===lastContact)return;
+ let lastContact=0,lastContactRevision=null,lastContactBand=0,lastArc='';
+ function contact(value,revision=null,band=0,arc=null){
+  const key=arc?arc.join('/') : '';
+  if(value===lastContact&&revision===lastContactRevision&&band===lastContactBand&&key===lastArc)return;
+  lastArc=key;
+  lastContactRevision=revision;lastContactBand=band;
   if(value)duet.cancel();
-  lastContact=value;onIslandContact(value);send('island-contact',{contact:value});
+  lastContact=value;onIslandContact(value,{revision,token:handoff,band,arc});send('island-contact',{contact:value});
  }
+ function contactPoint(rect,point){return ['x','y'].map((key,i)=>Math.max(0,Math.min(1,(point[key]-rect[key])/(i?rect.height:rect.width))));}
  function fit(x,y,size,pad,target=clockTarget()){
   if(visible&&target){
    const s=scale(),offset=x+size/2-target.x-target.width/2;
@@ -396,7 +400,19 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
    const gap=(Math.abs(offset)-target.width/2-size*.39)/s;
    const nearSide=carryState==='over'?1:Math.max(0,1-Math.abs(gap+2)/17);
    const nearTop=Math.max(0,1-Math.abs(y-target.y)/(32*s));
-   contact(Math.sign(xFromClock)*Math.round(nearSide*nearTop*16));
+   // Estimate the arc in contact from the sampled flank closest to the clock.
+   const facing=xFromClock<0?1:-1,outline=last?.outline||[];
+   let arc=0;
+   if(grip?.flank)arc=grip.flank[facing>0?1:0];
+   else if(nearSide&&nearTop&&outline.length){
+    const tip=Math.max(...outline.map(p=>p[0]*facing));
+    for(let i=0;i<outline.length;i++){
+     const p=outline[i],q=outline[(i+1)%outline.length];
+     if((p[0]+q[0])*.5*facing>=tip-6)arc+=Math.hypot(q[0]-p[0],q[1]-p[1]);
+    }
+   }
+   const stroke=grip?.entry,point=stroke?contactPoint(target,stroke):null;
+   contact(Math.sign(xFromClock||1)*Math.round(nearSide*nearTop*16),target.revision,Math.round(Math.min(64,arc)),point);
   }else contact(0);
   const frame=bodyFrame(x,y,size,pad),bounds=frame.bounds,next=frame.viewBox;
   if(next!==view){view=next;pendingView=view;}
@@ -406,6 +422,13 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
    dragMeasure.sample(clock(),targetDisplay?.(),true,false);
   }
   nativeBounds=bounds;return frame;
+ }
+ function landingDistance(a,size,point,now,stay){
+  const target=grip.target;
+  const ahead=!stay&&!grip.shift&&traits.petThrowAssist&&project(a,size,point,grip.velocity,now-grip.motionAt,scale());
+  if(!ahead)return target.distance;
+  const projected=carryTarget(a,size,ahead),limit=size*1.8;
+  return projected.side===target.side?target.distance+Math.max(-limit,Math.min(limit,projected.distance-target.distance)):projected.distance;
  }
  function carryTo(cursor,a,size,now,initial=false,inputAt=now){
   const geometryAt=dragMeasure.active?clock():0;
@@ -423,12 +446,14 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
   const crossing=sameTarget&&moved&&recent?clockEntry(target,grip.cursor,cursor,lastContact):null;
   if(crossing)grip.entry=crossing;
   const over=overClock(target,cursor,{x,y,size},lastContact);
-  if(!over)grip.entry=null;
+  const fringe=sameTarget&&previousCarry==='over'&&!over&&clockEdgeDistance(target,cursor)<=2*scale();
+  if(!over&&!fringe)grip.entry=null;
   grip.clockKey=targetKey;
   grip.clockSurface=target;
   const entry=grip.entry;
   const pushedIn=entry&&((cursor.x-entry.x)*entry.nx+(cursor.y-entry.y)*entry.ny)>=4*scale();
-  setCarryState(!grip.shift&&over&&(!entry||entry.inward>=.2||pushedIn)?'over':'drag');
+  grip.acceptDrop=!grip.shift&&over&&(!entry||entry.inward>=.2||pushedIn);
+  setCarryState(grip.acceptDrop||(!grip.shift&&fringe)?'over':'drag');
   grip.target=positioned.target;grip.snapped=Boolean(positioned.snapped);
   const priorPeel=grip.patches;
   grip.patches=!reduced?samplePeel(grip.peel,x,y,size,now):null;
@@ -436,6 +461,10 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
   const pad=peelPadding(grip.patches,size);
   // Clamp the transparent fringe to the work area, including when a landing returns to a wall.
   fit(x,y,size,insidePadding(x,y,a,size,pad),target);
+  if(crossing&&!over){
+   const sign=crossing.x<target.x+target.width/2?-1:1;
+   contact(sign*6,target.revision,12,contactPoint(target,crossing));
+  }
   const recoiling=grip.peel?.broken.some(at=>at!==null);
   const rolling=priorPeel?.some((patch,i)=>patch&&(patch.slide!==grip.patches?.[i]?.slide||patch.strain!==grip.patches?.[i]?.strain));
   if(initial||turn||previousCarry!==carryState||recoiling||rolling||(priorPeel&&!grip.patches)||rawX!==grip.rawX||rawY!==grip.rawY||x!==last.x||y!==last.y||size!==last.size){
@@ -459,6 +488,10 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
    const measureId=dragMeasure.active?dragMeasure.issue(targetDisplay?.(),inputAt,geometryAt,clock()):undefined;
    send('carry',{...(measureId?{measureId}:{}),dx:direction(turn?.[0]||cursor.x-grip.cursor.x),dy:direction(turn?.[1]||cursor.y-grip.cursor.y),contact,gaze:grip.target.gaze});
   }
+  if(carryState==='drag'&&!initial&&!meeting.presentation&&!meeting.guest){
+   const at=landingDistance(a,size,{x,y},now,grip.park),spot=routePoint(a,size,at);
+   previewLanding(Math.hypot(spot.x-x,spot.y-y)>size*.3?{...spot,size}:null);
+  }
   grip.cursor={...cursor};grip.sampleAt=now;
   last={...last,x,y,size};
  }
@@ -474,9 +507,10 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
   const travelMs=55+Math.hypot(dx,dy)/(2*scale());
   const normal=target.angle*Math.PI/180;
   const normalSpeed=Math.abs(dx*Math.sin(normal)-dy*Math.cos(normal))/travelMs;
-  landing={pad,x:last.x,y:last.y,at:now,travelMs,approachX:Math.sign(dx),impact:Math.min(3.6,.12+2*normalSpeed/scale())};
+  landing={pad,stableAt:now+120,x:last.x,y:last.y,at:now,travelMs,approachX:Math.sign(dx),impact:Math.min(3.6,.12+2*normalSpeed/scale())};
   dwell=now+travelMs+2200;
  }
+ let proximitySample=null,aimUntil=0,lastApproachMotion=-Infinity,announcedApproach;
  function pace(){
   if(!visible||fileTarget||(externalHold&&last&&!grip))return;
   const inputAt=grip&&dragMeasure.active?clock():undefined;
@@ -485,14 +519,23 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
   else if(restoreScreenAt&&clock()>=restoreScreenAt&&!pressing&&!keyboardSource&&!menuOpen&&!returning){restoreScreenAt=0;space?.returnDisplay();}
   const a=area(),size=sizeFor(a),now=clock();alignArea(a,size);
   distance??=Math.max(size,a.width/2-85*scale());
-  const close=last&&Math.hypot(cursor.x-last.x-size/2,cursor.y-last.y-size/2)<size*.88;
+  const gap=last?Math.hypot(cursor.x-last.x-size/2,cursor.y-last.y-size/2):Infinity;
+  if(!grip&&last&&proximitySample){
+   const moved=Math.hypot(cursor.x-proximitySample.x,cursor.y-proximitySample.y);
+   const speed=moved/Math.max(1,now-proximitySample.t);
+   if(moved>.3)lastApproachMotion=speed>1.8*scale()?-Infinity:now;
+   if(moved>.3&&speed<.9*scale()&&gap<size*1.4&&gap<proximitySample.gap)aimUntil=now+310;
+   if(speed>1.8*scale()||gap>size*1.6)aimUntil=0;
+  }
+  proximitySample={...cursor,t:now,gap};
+  const close=now<aimUntil;
   if(grip&&last){
    carryTo(cursor,a,size,now,false,inputAt);
    setCadence(now-grip.motionAt<160||grip.peel?.broken.some(t=>t!==null)?motionPeriod():32);
    reportPosition(now);
    tick=now;return;
   }
-  if(pressing&&landing){tick=now;return;}
+  if(pressing&&last){tick=now;return;}
   if(landing){
    setCadence(motionPeriod());
    const p=routePoint(a,size,distance),elapsed=Math.max(0,now-landing.at);
@@ -504,7 +547,7 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
    const display=targetDisplay?.();refreshBar(display);
    const cut=hotEdges(barMask,display?.bounds,last,size);
    if(cut)hitRegion?.update(p.outline,size,cut,fitted,hasBadge?badgeCenter(p.shape.face,p.shape.angle):null);else hitRegion?.release();
-   if(press<1)send('landing',{shape:p.shape,angle:p.angle,travel:k,press:press*press*(3-2*press)});
+   if(press<1||now<landing.stableAt)send('landing',{shape:p.shape,angle:p.angle,travel:k,press:press*press*(3-2*press)});
    else{const approachX=landing.approachX;touchdown={at:now,impact:landing.impact};landing=null;phase='dock';send('dock',{angle:p.angle,shape:p.shape,approachX});}
    return;
   }
@@ -543,10 +586,12 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
   const display=targetDisplay?.();refreshBar(display);
   if(!pressing)hitRegion?.update(p.outline,size,hotEdges(barMask,display?.bounds,p,size),fitted,hasBadge?badgeCenter(p.shape.face,p.shape.angle):null);
   const kind=returning?phase:touchdown!==null?'dock':close?'look':resting?'idle':p.corner?'corner':'walk';
-  if(!last||last.shape?.path!==p.shape.path||phase!==kind){
+  const approached=now-lastApproachMotion<=360;
+  if(!last||last.shape?.path!==p.shape.path||phase!==kind||approached!==announcedApproach){
+   announcedApproach=approached;
    const sample=reduced?undefined:{area:{x:0,y:0,width:a.width,height:a.height},size,distance,
     origin:{x:fitted.bounds.x+fitted.dx-a.x,y:fitted.bounds.y+fitted.dy-a.y},motion,stretch,tick:now};
-   send(!phase||phase===kind?'orient':kind,{angle:p.angle,shape:p.shape,sample,direction:gait.direction()});phase=kind;
+   send(!phase||phase===kind?'orient':kind,{angle:p.angle,shape:p.shape,sample,direction:gait.direction(),pointerApproached:approached});phase=kind;
   }
   near=close;last={...p,size};
   reportPosition(now);
@@ -572,13 +617,13 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
   if(!want){dragMeasure.finish('收起');endKeyboard('interrupt');if(fileTarget)onFileHover(false);fileTarget=false;pressing=false;expression=null;clearTimeout(retry);retry=null;stopFrame();grip=landing=touchdown=null;visible=returning=false;pet?.hide();ownership(false);return;}
   if(retry)return;
   if(!pet){
-   pet=new BrowserWindow({parent:owner,width:38,height:38,frame:false,transparent:true,backgroundColor:'#00000000',show:false,hasShadow:false,skipTaskbar:true,resizable:false,alwaysOnTop:pinned(),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'companion-preload.cjs')}});
+   pet=new BrowserWindow({parent:owner,width:38,height:38,frame:false,transparent:true,backgroundColor:'#00000000',show:false,hasShadow:false,skipTaskbar:true,resizable:false,alwaysOnTop:pinned(),webPreferences:{backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'companion-preload.cjs')}});
    hitRegion=companionHitRegion(pet,touchInput);
    pet.setMenu(null);pet.webContents.setWindowOpenHandler(()=>({action:'deny'}));pet.webContents.on('will-navigate',(e,u)=>{if(u!==url)e.preventDefault();});
    const current=pet;
    current.on('closed',()=>{
     if(current!==pet)return;
-    if(!disposed)onPetWindowLost();
+    previewLanding(null);if(!disposed)onPetWindowLost();
     dragMeasure.finish('窗口关闭');endKeyboard('interrupt');
     if(visible&&clock()-shownAt>10000)failures=0;
     stopFrame();pet=null;if(fileTarget)onFileHover(false);fileTarget=false;pressing=loaded=visible=returning=false;grip=landing=touchdown=null;
@@ -591,8 +636,10 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
    });
    const recover=()=>{if(pet===current)current.destroy();};
    current.webContents.on('render-process-gone',recover);
-   current.webContents.on('did-finish-load',()=>{
-    if(pet!==current)return;
+   let painted=false,documentLoaded=false;
+   function activateDocument(){
+    if(pet!==current||!painted||!documentLoaded)return;
+    documentLoaded=false;
     if(loaded)endKeyboard('interrupt');
     loaded=true;send('traits');
     if(visible&&wanted()){
@@ -600,7 +647,9 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
      setAway(true,++handoff);beginDisplay();return;
     }
     sync();
-   });
+   }
+   current.once('ready-to-show',()=>{painted=true;activateDocument();});
+   current.webContents.on('did-finish-load',()=>{documentLoaded=true;activateDocument();});
    current.loadFile(file)?.catch(recover);return;
   }
   if(!loaded)return;
@@ -608,6 +657,7 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
   ownership(true);
  }
  function beginDisplay(){
+  previewLanding(null);
   dragMeasure.finish('窗口重新显示');
   clearTimeout(ackTimer);ackTimer=null;
   stopFrame();fileTarget=pressing=returning=false;grip=landing=touchdown=expression=null;
@@ -619,6 +669,10 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
  function acknowledge(token){
   if(token!==handoff||!away||!loaded||visible)return;
   if(!wanted()){sync();return;}
+  if(!pet||pet.isDestroyed?.()||pet.webContents.isDestroyed?.()||pet.webContents.isCrashed?.()){
+   if(pet&&!pet.isDestroyed?.())pet.destroy();
+   return;
+  }
   beginDisplay();
  }
  function returnToIsland(point,ai,automatic=false,files,destination){
@@ -637,6 +691,7 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
  }
  function command(e,kind,value,displayToken){
   if(!pet||e.sender!==pet.webContents||e.senderFrame!==pet.webContents.mainFrame||e.senderFrame.url!==url)return;
+  if(kind==='park-modifier'&&grip&&visible&&displayToken===handoff){grip.park=value===true;return;}
   if(kind==='reduce'){reduced=value===true;if(reduced)expression=null;return;}
   if(!visible||displayToken!==handoff||!permitted()||!last)return;
   if(kind==='relay-text'&&!grip&&!fileTarget&&!returning&&typeof value==='string'&&value.trim()&&value.length<=2001){
@@ -686,6 +741,7 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
   if(kind==='undo'){undoPlacement();return;}
   if(kind==='pointer'&&grip&&finitePoint(value)){
    if(grip.pointer)grip.pointer={x:value.x,y:value.y};
+   if(Array.isArray(value.flank)&&value.flank.length===2&&value.flank.every(n=>Number.isInteger(n)&&n>=0&&n<=64))grip.flank=value.flank;
    if(Array.isArray(value.turn)&&value.turn.length===2&&value.turn.every(Number.isFinite)&&value.turn.some(Boolean)){
     grip.turn=value.turn;
    }
@@ -722,7 +778,7 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
     carryTo(point,a,size,now);
     if(value?.settled===true)grip.velocity={x:0,y:0};
     if(Math.hypot(point.x-grip.grabStart.x,point.y-grip.grabStart.y)>=4&&clock()>=practiceUntil)onInteraction('play');
-    if(carryState==='over'){
+    if(grip.acceptDrop){
      // The release packet owns the screen point and the current carried skin.
      // A pet grabbed on a side or the bottom can have a different last patrol pose.
      const snap=value?.skin;
@@ -734,24 +790,19 @@ function createCompanion({space,menuText=s=>s,onQuietDock=()=>{},onPetWindowLost
      const {x:vx,y:vy}=grip.velocity;
      const entry=grip.entry?.side||(Math.abs(vy)>Math.abs(vx)?(vy>0?'top':'bottom'):(vx>=0?'left':'right'));
      const speed=Math.min(1,Math.hypot(vx,vy)/scale()/1.35)*Math.max(0,1-(now-grip.motionAt)/160);
-     last={...last,angle:0,shape,fromDrop:true,clockSurface:grip.clockSurface,entry,speed,sourceHz:grip.sourceHz};
+     last={...last,angle:0,shape,fromDrop:true,clockSurface:grip.clockSurface,entry,entryPoint:grip.entry&&grip.clockSurface?contactPoint(grip.clockSurface,grip.entry):null,speed,sourceHz:grip.sourceHz};
      // Start the next patrol beside the clock, even after a drop on its centre.
      distance=Math.max(size,Math.min(a.width-size,a.width/2+(last.x+size/2<a.x+a.width/2?-1:1)*85*scale()));
      dragMeasure.finish('拖回岛内');endKeyboard('interrupt');requested=false;setCarryState('home');
      sync();return;
     }
     parked=value?.altKey===true;
-    const ahead=!parked&&traits.petThrowAssist&&!grip.shift&&project(a,size,last,grip.velocity,now-grip.motionAt,scale());
+    const dropDistance=landingDistance(a,size,last,now,parked);
     if(Math.hypot(point.x-grip.grabStart.x,point.y-grip.grabStart.y)>=4){
      placements.push(grip.origin);
      if(placements.length>10)placements.shift();
     }
-    const projected=ahead&&carryTarget(a,size,ahead);
-    distance=grip.target.distance;
-    if(projected){
-     const delta=projected.distance-distance,limit=size*1.8;
-     distance=projected.side===grip.target.side?distance+Math.max(-limit,Math.min(limit,delta)):projected.distance;
-    }
+    distance=dropDistance;
    }
    // While carried, distance still points to the last planted location.
    setCarryState('idle');
